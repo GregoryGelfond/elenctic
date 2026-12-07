@@ -27,21 +27,20 @@ for the interactive view.
 ```bash
 # pip
 pip install elenctic
-pip install 'elenctic[theory]'
-pip install 'elenctic[tui]'
+pip install 'elenctic[theory,tui]'
 
 # uv — as a project dependency, or as a tool on PATH
 uv add elenctic
-uv add 'elenctic[theory]'
+uv add 'elenctic[theory,tui]'
 uv tool install elenctic
-uv tool install 'elenctic[theory]'
+uv tool install 'elenctic[theory,tui]'
 
 # pixi — from conda-forge
 pixi add elenctic
 
 # pixi — from PyPI
 pixi add --pypi elenctic
-pixi add --pypi 'elenctic[theory]'
+pixi add --pypi 'elenctic[theory,tui]'
 
 # conda / mamba (conda-forge)
 conda install -c conda-forge elenctic
@@ -51,11 +50,11 @@ mamba install -c conda-forge elenctic
 From source, straight from Git or from a clone:
 
 ```bash
-pip install 'elenctic[theory] @ git+https://github.com/GregoryGelfond/elenctic'
+pip install 'elenctic[theory,tui] @ git+https://github.com/GregoryGelfond/elenctic'
 
 git clone https://github.com/GregoryGelfond/elenctic && cd elenctic
-pip install '.[theory]'
-uv tool install '.[theory]'
+pip install '.[theory,tui]'
+uv tool install '.[theory,tui]'
 pixi install -e theory     # the locked environment
 ```
 
@@ -68,11 +67,12 @@ Docker or Podman, then mount a directory of `.lp` files and run a check.
 docker build -f Containerfile -t elenctic .
 podman build -f Containerfile -t elenctic .
 
-docker run --rm -v "$PWD":/work:ro elenctic drinks.lp
-podman run --rm -v "$PWD":/work:ro elenctic drinks.lp
+docker run --rm -it -v "$PWD":/work:ro elenctic drinks.lp
+podman run --rm -it -v "$PWD":/work:ro elenctic drinks.lp
 ```
 
-The image includes the `theory` extra (clingo and clingcon). The entrypoint is `elenctic`; pass
+The image includes every extra: clingcon for theory programs, and Textual for the interactive
+view, shown with `--format tui` given a terminal (`-it`). The entrypoint is `elenctic`; pass
 the same arguments you would on the host.
 
 ## Quick start

@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
-# Minimal image whose only purpose is running elenctic (CLI entrypoint; clingo and clingcon included).
+# Minimal image whose only purpose is running elenctic (CLI entrypoint; every optional extra included).
+# The TUI needs a terminal: docker run -it. Without one, elenctic writes text.
 #
 # Build:  docker build -f Containerfile -t elenctic .
-# Run:    docker run --rm -v "$PWD":/work:ro elenctic [elenctic arguments]
+# Run:    docker run --rm -it -v "$PWD":/work:ro elenctic [elenctic arguments]
 # No published image; no CI build — ship the recipe only.
 
 FROM docker.io/library/python:3.14-slim-trixie@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS build
@@ -13,8 +14,8 @@ COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 COPY docs/reference/output-v1.schema.json ./docs/reference/output-v1.schema.json
 RUN uv venv /opt/elenctic \
- && UV_PROJECT_ENVIRONMENT=/opt/elenctic uv sync --frozen --no-dev --extra theory --no-editable \
- && /opt/elenctic/bin/python -c "import clingo, clingcon; import elenctic"
+ && UV_PROJECT_ENVIRONMENT=/opt/elenctic uv sync --frozen --no-dev --all-extras --no-editable \
+ && /opt/elenctic/bin/python -c "import clingo, clingcon, textual, rich; import elenctic; import elenctic.tui"
 
 FROM docker.io/library/python:3.14-slim-trixie@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d
 COPY --from=build /opt/elenctic /opt/elenctic

@@ -335,8 +335,9 @@ that reads a derivable unshown literal gets a note in the report, which does not
 such a literal the same way, on stderr and in their `lints`.
 
 `@note` is ignored. `% @elenctic solver clingcon` (or `clingo`, the default) names the solver the
-contract is checked with; it needs `elenctic[theory]`, and is a fault (`FAULT`, 2) when clingcon is
-not installed. A variable is a term of the program (`x`, `digit(s)`), an integer its value.
+contract is checked with; it needs clingcon, from `elenctic[theory,tui]`, and is a fault
+(`FAULT`, 2) when clingcon is not installed. A variable is a term of the program (`x`, `digit(s)`),
+an integer its value.
 
 ### Costs
 
