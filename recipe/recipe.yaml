@@ -11,7 +11,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/e/elenctic/elenctic-${{ version }}.tar.gz
-  sha256: "REPLACE_WITH_PYPI_SDIST_SHA256"
+  sha256: "e70966264cd51a7382a2e01645007694b5ec9392a321e695fdb80a910678c257"
 
 build:
   number: 0
