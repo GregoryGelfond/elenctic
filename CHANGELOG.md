@@ -4,7 +4,7 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-11
 
 ### Added
 - `--allow-python` on `test`, `explain`, `why` and `ask`, and `allow_python=True` on `check`,
@@ -416,5 +416,6 @@ All notable changes are recorded here. The format follows
 - A file that is not UTF-8 is a refusal of the request (`FAULT`, 2), not a traceback.
 - `pixi run check` prints the number of tests: pytest was given `-q` twice.
 
+[1.1.1]: https://github.com/GregoryGelfond/elenctic/releases/tag/v1.1.1
 [1.1.0]: https://github.com/GregoryGelfond/elenctic/releases/tag/v1.1.0
 [1.0.0]: https://github.com/GregoryGelfond/elenctic/releases/tag/v1.0.0
