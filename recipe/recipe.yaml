@@ -2,7 +2,7 @@ schema_version: 1
 
 context:
   name: elenctic
-  version: "1.1.0"
+  version: "1.1.1"
   python_min: "3.14"
 
 package:
@@ -11,7 +11,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/e/elenctic/elenctic-${{ version }}.tar.gz
-  sha256: "1b371a930550af98ac7592365d21fcaa3916ddfdf2913ea372d4fd7d4f2f4e3d"
+  sha256: "REPLACE_WITH_PYPI_SDIST_SHA256"
 
 build:
   number: 0
