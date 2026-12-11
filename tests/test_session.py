@@ -739,7 +739,9 @@ def test_a_no_query_is_not_kept_from_its_answer_by_a_literal_whose_contrary_hold
 def test_a_session_on_a_program_read_by_no_one_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     unread = engine.controlled
     monkeypatch.setattr(
-        session_module, "controlled", lambda program, solver, _extend: unread(program, solver)
+        session_module,
+        "controlled",
+        lambda program, solver, _extend, **_given: unread(program, solver),
     )
     with pytest.raises(AssertionError, match="without being read"):
         session(Program("p.", "t.lp"))

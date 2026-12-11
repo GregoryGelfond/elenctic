@@ -635,7 +635,7 @@ def _none(_at: int, _answer_set: AnswerSet) -> bool:
     return False
 
 
-def _apart(program: Program, solver: Solver, rules: str) -> Grounded:
+def _apart(program: Program, solver: Solver, rules: str, *, allow_python: bool) -> Grounded:
     """Ground `program` again, plainly, with `rules` added, for searches apart from the session.
 
     The rules are added as statements, as the session's are, so a program clingo is given as files
@@ -643,7 +643,7 @@ def _apart(program: Program, solver: Solver, rules: str) -> Grounded:
     apart from the program's, so its answer sets are the program's, each with those heads it
     derives.
     """
-    match controlled(program, solver, lambda _statements: parsed(rules)):
+    match controlled(program, solver, lambda _statements: parsed(rules), allow_python=allow_python):
         case Fault():
             message = "the program grounded once, so it grounds again"
             raise AssertionError(message)
@@ -670,18 +670,24 @@ def session(
     *,
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
+    allow_python: bool = False,
 ) -> Session | Fault:
-    """Ground `program` for `solver` into a session that can explain it, or say why it cannot be."""
+    """Ground `program` for `solver` into a session that can explain it, or say why it cannot be.
+
+    A Python script in it is refused unless `allow_python`; allowed, each grounding runs it afresh.
+    """
     prepared = _Prepared()
     source = sources(program)
 
     def extend(statements: Sequence[AST]) -> Sequence[AST]:
         reading = read(statements, source)
-        found = instances(reading, possible_atoms("\n".join(reading.relaxation)))
+        found = instances(
+            reading, possible_atoms("\n".join(reading.relaxation), allow_python=allow_python)
+        )
         prepared.reading, prepared.instances = reading, found
         return parsed("\n".join([*reading.solving, *found.binding()]))
 
-    grounded = controlled(program, solver, extend)
+    grounded = controlled(program, solver, extend, allow_python=allow_python)
     if isinstance(grounded, Fault):
         return grounded
     if prepared.instances is None:
@@ -692,22 +698,28 @@ def session(
         prepared.instances,
         limits=limits,
         interrupt=interrupt,
-        apart=partial(_apart, program, solver),
+        apart=partial(_apart, program, solver, allow_python=allow_python),
     )
 
 
-def evidenced(
+def evidenced(  # noqa: PLR0913
     report: Report,
     program: Program,
     *,
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
     max_depth: int | Limit = Limit.UNBOUNDED,
+    allow_python: bool = False,
 ) -> Report | Fault:
-    """Give each failed finding of a report on `program` its evidence."""
+    """Give each failed finding of a report on `program` its evidence.
+
+    A Python script in it is refused unless `allow_python`, as `check` refuses it.
+    """
     if not any(f.verdict is Verdict.FAIL for f in report.findings):
         return report
-    opened = session(program, report.solver, limits=limits, interrupt=interrupt)
+    opened = session(
+        program, report.solver, limits=limits, interrupt=interrupt, allow_python=allow_python
+    )
     if isinstance(opened, Fault):
         return opened
     findings = tuple(

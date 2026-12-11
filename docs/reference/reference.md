@@ -19,6 +19,7 @@ like a command is written `./why`.
 | `--max-answer-sets N\|all` | most answer sets read per search (a positive integer), or `all` for no limit (default: 100,000) |
 | `--root DIR` | the root: the directory every path, `--with` file and `#include` must lie under (default: below) |
 | `--with FILE` | a library loaded with every case, as clingo loads the files it is given, such as a base encoding; may be repeated |
+| `--allow-python` | run `#script (python)` blocks (below); without it a program with one is refused |
 
 `--format full` and `--format short`, the spellings of 1.0, still work: they are `--format text`
 and `--format text --short`, with a warning on stderr naming the new spelling; beside `--json`,
@@ -55,6 +56,18 @@ contract tag is refused (`FAULT`, 2) and no case runs; so is a file named both a
 root as it does an included file; a program without a path finds its libraries as it finds an
 `#include`, and reads them after its text, in the order given.
 
+A `#script (python)` block runs code in elenctic's own process, so a program with one, in its
+own text, an included file or a `--with` file, is refused (`FAULT`, 2) at the script, and none
+of it runs, unless `--allow-python` is given; in the library, `allow_python=True` to `check`,
+`solve`, `ground`, `session`, `evidenced`, `why` or `ask`, for that call alone. Allowed, each
+grounding runs its scripts afresh in a namespace of its own: a file never sees another file's
+functions, and a script's state does not carry from one grounding to the next. `explain`, `why`
+and `ask` ground a program more than once, so a script should be a pure function of its
+arguments: one with side effects has them once per grounding. A script that defines `main` is
+refused, since elenctic grounds and solves the program itself and never calls `main(ctl)`. A
+script that raises, or a function that returns anything but a symbol or symbols, is a `FAULT`
+placed at the line that raised, or at the `@` call.
+
 `elenctic version`, `elenctic --version` and `elenctic -V` print the same two lines on stdout and
 exit `REPORTED` (0); `version` is a command, so a file of that name is written `./version`.
 `--version` and `-V` are options of `elenctic` itself, as in `git --version`: they stand before the
@@ -82,7 +95,7 @@ variables, `{ p(X), not q(X) }`; braces and a final full stop optional), over ev
 the program at `PATH`. `elenctic why PATH QUERY` shows what warrants the answer `ask` gives it, or
 one binding's; with `--answer-set K` it explains instead why `QUERY`, one ground literal, holds, or
 not, in the K-th answer set, a leading `not` dropped, since the answer set says which. Each takes `--format`, `--short`, `--json`, `--root`,
-`--with`, `--max-seconds` and `--max-answer-sets` as `test` does, a refused root or `--with` file
+`--with`, `--allow-python`, `--max-seconds` and `--max-answer-sets` as `test` does, a refused root or `--with` file
 stopping it before it runs, and opens the interactive view as `explain` does; a `PATH` that is a
 directory is a usage error. Each reads the program with the solver its `% @elenctic solver` names,
 and needs no other tag; theory atoms under clingo, and a clingcon theory objective, are refused

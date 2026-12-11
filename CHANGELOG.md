@@ -4,6 +4,21 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `--allow-python` on `test`, `explain`, `why` and `ask`, and `allow_python=True` on `check`,
+  `solve`, `ground`, `session`, `evidenced`, `why` and `ask`: a program's `#script (python)`
+  blocks run, each grounding's in a fresh namespace of its own, so no file sees another's
+  functions and a stateful script starts afresh in every grounding. A script that defines `main`
+  is refused; a script that raises is placed at the line that raised, a failing function at its
+  `@` call.
+
+### Changed
+- A program with a `#script (python)` block is refused at the script, naming `--allow-python`,
+  rather than with clingo's `python support not available`; it is refused even when
+  `clingo.script.enable_python()` was called, unless `allow_python=True`.
+
 ## [1.1.0] - 2026-11-26
 
 ### Added

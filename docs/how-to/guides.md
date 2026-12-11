@@ -9,6 +9,14 @@ answer sets. A claim that needed more than was read is `undecided`, never `pass`
 values are refused. In the library: `Limits(max_seconds=5, max_answer_sets=1000)`; a limit left out is
 `Limit.UNBOUNDED`, since a library call states its own limits.
 
+## Run a program with Python scripts
+
+`elenctic test --allow-python file.lp` runs the program's `#script (python)` blocks; `explain`,
+`why` and `ask` take the same option, and the library `allow_python=True`. Without it the program
+is refused at its first script. Each grounding runs the scripts in a fresh namespace, and
+`explain`, `why` and `ask` ground more than once, so keep each function pure. A `main(ctl)` is
+refused: elenctic grounds and solves the program itself.
+
 ## Check a claim under assumptions
 
 Add `assuming { coffee, not tea }` to any claim. The claim is judged over the answer sets that
