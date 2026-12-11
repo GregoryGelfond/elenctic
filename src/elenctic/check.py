@@ -162,7 +162,9 @@ def _natively(
     return [decided.get(claim, finding) for claim, finding in zip(group, findings, strict=True)]
 
 
-def _prepared(program: Program, root: Path | None) -> tuple[Contract, Grounded] | Fault | None:
+def _prepared(
+    program: Program, root: Path | None, *, allow_python: bool
+) -> tuple[Contract, Grounded] | Fault | None:
     """Parse, contain, ground and soundness-check `program`; `None` if it is not a case."""
     if not is_case(program.text):
         return None
@@ -171,7 +173,7 @@ def _prepared(program: Program, root: Path | None) -> tuple[Contract, Grounded] 
     contract = parse_contract(program.text, program.source)
     if contract.diagnostics:
         return Fault(Locus.REQUEST, contract.diagnostics)
-    grounded = ground(program, contract.solver)
+    grounded = ground(program, contract.solver, allow_python=allow_python)
     if isinstance(grounded, Fault):
         return grounded
     if unsafe := unsound(contract, grounded):
@@ -185,15 +187,17 @@ def check(
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
     root: Path | None = None,
+    allow_python: bool = False,
 ) -> Report | Fault | None:
     """Check the contract written in `program`; `None` if it carries none.
 
     `root` is the containment boundary: every file the program loads must lie under it. When
     omitted and the program has a path, it is the directory that holds its file and libraries,
     links resolved. A text has no default root. Only the file system's root is too wide: the
-    library reads no home directory.
+    library reads no home directory. A Python script in the program is refused unless
+    `allow_python`.
     """
-    opened = _prepared(program, root)
+    opened = _prepared(program, root, allow_python=allow_python)
     if opened is None or isinstance(opened, Fault):
         return opened
     contract, grounded = opened

@@ -28,6 +28,7 @@ from elenctic.program import (
     irregular,
     regular_text,
 )
+from elenctic.scripts import handed, scripting, unallowed
 from elenctic.search import Interrupt, Limits
 from elenctic.spans import (
     Diagnostic,
@@ -85,8 +86,13 @@ def sources(program: Program) -> Source:
     return Source(program.source, texts)
 
 
-def _fault(messages: list[str], error: RuntimeError, source: Source) -> Fault:
-    # The logger may be silent (e.g. missing python/lua support); the exception text still locates.
+def _fault(
+    messages: list[str], error: RuntimeError, source: Source, failed: Diagnostic | None
+) -> Fault:
+    """Say why clingo could not ground: a script's own failure, else what clingo reports."""
+    if failed is not None:
+        return Fault(Locus.PROGRAM, (_relocated(failed, source),))
+    # The logger may be silent (e.g. missing lua support); the exception text still locates.
     joined = "".join(messages) or str(error)
     diagnostics = tuple(_clarified(_named(_relocated(d, source))) for d in diagnose(joined))
     return Fault(Locus.PROGRAM, diagnostics or (failure(None, str(error).strip()),))
@@ -501,9 +507,13 @@ class Controlled:
 
 
 def controlled(
-    program: Program, solver: Solver, extend: Extension = _nothing
+    program: Program, solver: Solver, extend: Extension = _nothing, *, allow_python: bool = False
 ) -> Controlled | Fault:
-    """Ground `program` and what `extend` adds to it for `solver`, or say why it cannot be."""
+    """Ground `program` and what `extend` adds to it for `solver`, or say why it cannot be.
+
+    A Python script is refused unless `allow_python`; allowed, it runs in a namespace of this
+    grounding's own.
+    """
     if (refused := _lexable(program)) is not None:
         return refused
     theory = _THEORIES[solver]()
@@ -520,19 +530,22 @@ def controlled(
     control.register_observer(objective)
     statements: list[AST] = []
     source = sources(program)
-    try:
-        _parse(program, statements.append, log)
-        with ProgramBuilder(control) as builder:
-            for statement in (*statements, *extend(statements)):
-                theory.rewrite(statement, builder.add)
-        control.ground([("base", [])])
-        theory.prepare(control)
-    except RuntimeError as error:
-        if type(error) is not RuntimeError:
-            # clingo reports a fault in the program as a `RuntimeError` itself; a subclass, such
-            # as `RecursionError`, is Python's own failure, and elenctic's.
-            raise
-        return _fault(messages, error, source)
+    with scripting(allowed=allow_python) as scripts:
+        try:
+            _parse(program, statements.append, log)
+            if not allow_python and (script := unallowed(statements)) is not None:
+                return Fault(Locus.PROGRAM, (_relocated(script, source),))
+            with ProgramBuilder(control) as builder:
+                for statement in (*statements, *extend(statements)):
+                    theory.rewrite(handed(statement), builder.add)
+            control.ground([("base", [])])
+            theory.prepare(control)
+        except RuntimeError as error:
+            if type(error) is not RuntimeError:
+                # clingo reports a fault in the program as a `RuntimeError` itself; a subclass,
+                # such as `RecursionError`, is Python's own failure, and elenctic's.
+                raise
+            return _fault(messages, error, source, scripts.failed)
     facts = Facts(
         shown_by(statements),
         objective.seen,
@@ -543,20 +556,23 @@ def controlled(
     return Controlled(control, facts, theory, tuple(statements), priorities)
 
 
-def ground(program: Program, solver: Solver = Solver.CLINGO) -> Grounded | Fault:
-    """Ground `program` for `solver`, or say why it cannot be."""
-    grounded = controlled(program, solver)
+def ground(
+    program: Program, solver: Solver = Solver.CLINGO, *, allow_python: bool = False
+) -> Grounded | Fault:
+    """Ground `program` for `solver`, or say why it cannot be; a Python script if `allow_python`."""
+    grounded = controlled(program, solver, allow_python=allow_python)
     if isinstance(grounded, Fault):
         return grounded
     return Grounded(grounded.control, grounded.facts, grounded.theory)
 
 
-def possible_atoms(text: str) -> tuple[Symbol, ...]:
+def possible_atoms(text: str, *, allow_python: bool = False) -> tuple[Symbol, ...]:
     """Ground program text on its own and name every atom the grounding holds."""
     control = Control(["--warn=none"], logger=lambda _code, _message: None)
-    with ProgramBuilder(control) as builder:
-        parse_string(text, builder.add)
-    control.ground([("base", [])])
+    with scripting(allowed=allow_python):
+        with ProgramBuilder(control) as builder:
+            parse_string(text, lambda statement: builder.add(handed(statement)))
+        control.ground([("base", [])])
     return tuple(atom.symbol for atom in control.symbolic_atoms)
 
 
@@ -567,16 +583,20 @@ def parsed(text: str) -> tuple[AST, ...]:
     return tuple(statements)
 
 
-def solve(
+def solve(  # noqa: PLR0913
     program: Program,
     scenario: Scenario = frozenset(),
     *,
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
     solver: Solver = Solver.CLINGO,
+    allow_python: bool = False,
 ) -> Determination[AnswerSets] | Fault:
-    """Enumerate the answer sets of `program` satisfying `scenario`."""
-    grounded = ground(program, solver)
+    """Enumerate the answer sets of `program` satisfying `scenario`.
+
+    A Python script in it is refused unless `allow_python`.
+    """
+    grounded = ground(program, solver, allow_python=allow_python)
     if isinstance(grounded, Fault):
         return grounded
     return grounded.solve(scenario, limits=limits, interrupt=interrupt)

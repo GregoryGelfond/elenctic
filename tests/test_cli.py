@@ -662,7 +662,7 @@ def test_a_spanless_fault_names_its_source(
     assert "bad.lp" in err
 
 
-def test_a_script_without_runtime_support_names_the_error(
+def test_a_script_is_refused_without_allow_python_and_the_help_names_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = write(
@@ -672,7 +672,8 @@ def test_a_script_without_runtime_support_names_the_error(
     )
     code, _out, err = run_both(capsys, "--color", "never", path)
     assert code == Exit.FAULT
-    assert "python support not available" in err
+    assert "error: a Python script is not allowed" in err
+    assert "`--allow-python` on the command line" in err
 
 
 def test_an_include_fault_points_at_the_included_file(

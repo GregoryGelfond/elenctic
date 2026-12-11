@@ -52,7 +52,11 @@ def symbol(node: AST) -> Symbol:
 
 def span(node: AST) -> Span:
     """Return where clingo says `node` was written: the name it reports, columns in UTF-8 bytes."""
-    location = _field(node, "location", Location)
+    return placed(_field(node, "location", Location))
+
+
+def placed(location: Location) -> Span:
+    """Return the span of a location clingo gives: the name it reports, columns in UTF-8 bytes."""
     begin, end = location.begin, location.end
     return Span(begin.filename, Position(begin.line, begin.column), Position(end.line, end.column))
 

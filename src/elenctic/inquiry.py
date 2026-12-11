@@ -76,13 +76,14 @@ class AskExit(IntEnum):
         return cls(WhyExit.of(result))
 
 
-def _opened(
+def _opened(  # noqa: PLR0913
     program: Program,
     over: Range,
     *,
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
     root: Path | None = None,
+    allow_python: bool = False,
 ) -> Session | Fault:
     """Open `program` as `check` would: contained under `root`, by the solver it declares.
 
@@ -94,7 +95,7 @@ def _opened(
     solver, misdeclared = read_solver(program.text, program.source)
     if misdeclared:
         return Fault(Locus.REQUEST, tuple(misdeclared))
-    opened = session(program, solver, limits=limits, interrupt=interrupt)
+    opened = session(program, solver, limits=limits, interrupt=interrupt, allow_python=allow_python)
     if not isinstance(opened, Session):
         return opened
     if theory := theoretical(solver, opened.facts):
@@ -116,6 +117,7 @@ class _Searched(TypedDict, total=False):
     interrupt: Interrupt | None
     root: Path | None
     max_depth: int | Limit
+    allow_python: bool
 
 
 class _Warranted(_Searched, total=False):
@@ -146,6 +148,7 @@ def why(  # noqa: PLR0913
     interrupt: Interrupt | None = None,
     max_depth: int | Limit = Limit.UNBOUNDED,
     root: Path | None = None,
+    allow_python: bool = False,
 ) -> Why:
     """Explain why a ground literal holds, or not, in the `index`-th answer set of `scenario`.
 
@@ -153,14 +156,16 @@ def why(  # noqa: PLR0913
     `mode`, or the answer of its binding to `values`, with its derivation in each witness. `over`
     counts all the answer sets or only the optima; `max_depth` bounds how many absences deep an
     answer set is explained. Past the last one is a fault. An index of anything but a literal is
-    a `TypeError`.
+    a `TypeError`. A Python script in the program is refused unless `allow_python`.
     """
     if index is not None and not isinstance(asked, Literal):
         message = "an answer set is explained for one ground literal"
         raise TypeError(message)
     if (refused := _unanswerable(asked)) is not None:
         return refused
-    session_ = _opened(program, over, limits=limits, interrupt=interrupt, root=root)
+    session_ = _opened(
+        program, over, limits=limits, interrupt=interrupt, root=root, allow_python=allow_python
+    )
     if isinstance(session_, Fault):
         return session_
     if index is None or not isinstance(asked, Literal):
@@ -215,14 +220,18 @@ def ask(  # noqa: PLR0913
     interrupt: Interrupt | None = None,
     root: Path | None = None,
     mode: AnswerMode = AnswerMode.DEFAULT,
+    allow_python: bool = False,
 ) -> Ask:
     """Answer `query` as `mode` does over every answer set of `scenario`, or only the optima.
 
-    By default it is answered as `@query` answers it.
+    By default it is answered as `@query` answers it. A Python script in the program is refused
+    unless `allow_python`.
     """
     if (refused := _unanswerable(query)) is not None:
         return refused
-    session_ = _opened(program, over, limits=limits, interrupt=interrupt, root=root)
+    session_ = _opened(
+        program, over, limits=limits, interrupt=interrupt, root=root, allow_python=allow_python
+    )
     if isinstance(session_, Fault):
         return session_
     return _noted(query, session_, session_.answer(query, scenario, over=over, mode=mode))

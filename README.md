@@ -142,6 +142,7 @@ ask: { tea }
 | `--mode default\|cautious\|brave` | how `ask` and `why` answer: three-valued, true in every answer set, or in some ([semantics](https://github.com/GregoryGelfond/elenctic/blob/main/docs/explanation/semantics.md)) |
 | `--format text\|json\|tui` | text, JSON, or the interactive view, the default of `explain`, `why` and `ask` on a terminal with the `tui` extra ([output](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#output), [interactive view](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#the-interactive-view)) |
 | `--with FILE` | load a library, such as a base encoding, with every case ([command line](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#command-line)) |
+| `--allow-python` | run `#script (python)` blocks, each grounding's in a namespace of its own; refused without it ([Python scripts](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#command-line)) |
 | `--short` | one line per diagnostic ([diagnostics](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#diagnostics)) |
 | Exit `0` / `1` / `2` / `3` | claims hold, claim unmet, fault, internal error ([exit codes](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#exit-codes)) |
 

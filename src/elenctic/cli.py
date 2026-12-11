@@ -291,6 +291,12 @@ def _program_options(command: argparse.ArgumentParser, *, held: str, loaded: str
         metavar="FILE",
         help=f"a library loaded with {loaded}, such as a base encoding; may be repeated",
     )
+    command.add_argument(
+        "--allow-python",
+        action="store_true",
+        help="run `#script (python)` blocks, each grounding's in a namespace of its own; they run "
+        "code in elenctic's process (default: refused)",
+    )
 
 
 def _depth(command: argparse.ArgumentParser) -> None:
@@ -709,6 +715,7 @@ class _Checking:
     interrupt: Interrupt
     libraries: tuple[Path, ...]
     max_depth: int | Limit | None
+    allow_python: bool
 
 
 def _entry(path: Path, checking: _Checking, *, named: bool, root: Path) -> Entry | None:
@@ -721,10 +728,18 @@ def _entry(path: Path, checking: _Checking, *, named: bool, root: Path) -> Entry
             return Entry(program.source, _not_a_case(path, program.text), program.text)
         return None
     try:
-        result = check(program, limits=limits, interrupt=interrupt, root=root)
+        allow_python = checking.allow_python
+        result = check(
+            program, limits=limits, interrupt=interrupt, root=root, allow_python=allow_python
+        )
         if isinstance(result, Report) and max_depth is not None:
             result = evidenced(
-                result, program, limits=limits, interrupt=interrupt, max_depth=max_depth
+                result,
+                program,
+                limits=limits,
+                interrupt=interrupt,
+                max_depth=max_depth,
+                allow_python=allow_python,
             )
     except Exception as error:  # noqa: BLE001
         return _recorded(program, Internal.of(error))
@@ -842,7 +857,7 @@ type _Evidenced = Callable[[Entry, Finding, int | Limit], Finding | Fault | Inte
 """Find a failed claim's evidence at a depth, the callable the interactive view is given."""
 
 
-def _evidence_of(limits: Limits, interrupt: Interrupt) -> _Evidenced:
+def _evidence_of(limits: Limits, interrupt: Interrupt, *, allow_python: bool) -> _Evidenced:
     """Find a failed claim's evidence for the interactive view, one session for each source."""
     opened: dict[str, Session | Fault] = {}
 
@@ -856,6 +871,7 @@ def _evidence_of(limits: Limits, interrupt: Interrupt) -> _Evidenced:
                     *(() if solver is None else (solver,)),
                     limits=limits,
                     interrupt=interrupt,
+                    allow_python=allow_python,
                 )
             each = opened[entry.source]
             if isinstance(each, Fault):
@@ -874,7 +890,7 @@ def _test(arguments: argparse.Namespace, presentation: Presentation, home: Path 
     refusals, plan = _planned(arguments.paths, libraries, arguments.root, home)
     explaining = arguments.command == "explain"
     max_depth = arguments.max_depth if explaining and arguments.view is not View.TUI else None
-    checking = _Checking(limits, interrupt, libraries, max_depth)
+    checking = _Checking(limits, interrupt, libraries, max_depth, arguments.allow_python)
     entries = [*refusals, *(_checked(item, checking) for item in plan)]
     run = Run(
         tuple(entry for entry in entries if entry is not None),
@@ -891,7 +907,8 @@ def _test(arguments: argparse.Namespace, presentation: Presentation, home: Path 
         spans=getattr(arguments, "spans", False),
     )
     if arguments.view is View.TUI:
-        _show_run(run, arguments, presentation, _evidence_of(limits, interrupt))
+        evidence = _evidence_of(limits, interrupt, allow_python=arguments.allow_python)
+        _show_run(run, arguments, presentation, evidence)
         sys.stderr.write(rendered.stderr)
         return run.exit_code
     _write(rendered)
@@ -1116,7 +1133,9 @@ def _explain(
     if isinstance(read, Diagnostic):
         return _refuse("why", read, arguments, presentation, outcome=WhyExit.FAULT)
     atom, negated = read
-    explained = _Explaining(program, root, scenario, arguments.over, _searching(arguments))
+    explained = _Explaining(
+        program, root, scenario, arguments.over, _searching(arguments), arguments.allow_python
+    )
     result = explained(atom, arguments.answer_set, arguments.max_depth)
     outcome = WhyExit.of(result)
     if arguments.view is View.JSON:
@@ -1147,6 +1166,7 @@ class _Explaining:
     scenario: Scenario
     over: Range
     searching: tuple[Limits, Interrupt]
+    allow_python: bool
 
     def __call__(
         self, literal: Literal, index: int, depth: int | Limit
@@ -1165,6 +1185,7 @@ class _Explaining:
                     interrupt=interrupt,
                     max_depth=depth,
                     root=self.root,
+                    allow_python=self.allow_python,
                 )
             )
         except Exception as error:  # noqa: BLE001
@@ -1212,7 +1233,9 @@ def _warrant(
     values = _binding(arguments, query)
     if isinstance(values, Diagnostic):
         return _refuse("why", values, arguments, presentation, outcome=WhyExit.FAULT)
-    explaining = _Explaining(program, root, scenario, arguments.over, _searching(arguments))
+    explaining = _Explaining(
+        program, root, scenario, arguments.over, _searching(arguments), arguments.allow_python
+    )
     limits, interrupt = explaining.searching
     mode = AnswerMode.DEFAULT if arguments.mode is None else arguments.mode
     try:
@@ -1228,6 +1251,7 @@ def _warrant(
                 interrupt=interrupt,
                 max_depth=arguments.max_depth,
                 root=root,
+                allow_python=arguments.allow_python,
             )
         )
     except Exception as error:  # noqa: BLE001
@@ -1365,6 +1389,7 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
                 limits=limits,
                 interrupt=interrupt,
                 root=root,
+                allow_python=arguments.allow_python,
             )
         )
     except Exception as error:  # noqa: BLE001
@@ -1374,7 +1399,9 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
         sys.stdout.write(_inquiry_json("ask", result, outcome, arguments))
         return outcome
     if arguments.view is View.TUI and not isinstance(result, Fault | Internal):
-        explaining = _Explaining(program, root, frozenset(), arguments.over, (limits, interrupt))
+        explaining = _Explaining(
+            program, root, frozenset(), arguments.over, (limits, interrupt), arguments.allow_python
+        )
         _answer_view(arguments, presentation, query, result, explaining)
         return outcome
     form, question = arguments.form, _question(arguments)
