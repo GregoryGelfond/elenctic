@@ -149,10 +149,22 @@ def read(statements: Sequence[AST], source: Source) -> Reading:
     return reading
 
 
+def _maximized(statement: AST) -> bool:
+    """Say whether a weak constraint was written as a `#maximize` element.
+
+    clingo reads `#maximize { w }` as a weak constraint of weight `-w`, and gives the negation the
+    place of the weight it wraps; a minus the program writes begins before the term it negates.
+    """
+    weight = tree.child(statement, "weight")
+    if tree.kind(weight) is not ASTType.UnaryOperation:
+        return False
+    return tree.span(weight).start == tree.span(tree.child(weight, "argument")).start
+
+
 def _read_weak(reading: Reading, rule: Rule, statement: AST) -> None:
     variables = tuple(names_in(statement, reading.fresh))
     number = len(reading.weak)
-    reading.weak.append(Weak(rule, variables))
+    reading.weak.append(Weak(rule, variables, _maximized(statement)))
     weight, priority = tree.child(statement, "weight"), tree.child(statement, "priority")
     terms = tuple_text(str(term) for term in tree.children(statement, "terms"))
     body = ", ".join(str(literal) for literal in tree.children(statement, "body"))

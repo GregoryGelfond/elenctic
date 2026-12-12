@@ -23,6 +23,7 @@ from elenctic.legend import (
     Question,
     alone_of,
     answering,
+    charges,
     cited,
     conjoined,
     counterexample,
@@ -198,9 +199,8 @@ def outranked_lines(
         f"  {pen.glyph(Mark.OUTRANKED)}{pen(Role.EMPHASIS, OUTRANKED)}",
         *(pen.line(phrase) for phrase in ranking(outranked)),
     ]
-    for payments, more in ((outranked.assuming_only, True), (outranked.optimum_only, False)):
-        for payment in payments:
-            lines += map(pen.phrase, paying(payment, lines_of(payment.rule.span), more=more))
+    for charge in charges(outranked):
+        lines += map(pen.phrase, paying(charge, lines_of(charge.payment.rule.span)))
     lines.append(pen.margin("  |"))
     return lines + explanation_lines(outranked.explanation, style, spans=spans, own=own)
 

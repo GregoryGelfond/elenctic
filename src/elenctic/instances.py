@@ -7,6 +7,7 @@ from functools import cache
 from clingo import Function, Number, Symbol, SymbolType, Tuple_
 
 from elenctic.clauses import Instance, Kind, Weak, tuple_text
+from elenctic.explanation import Sense
 from elenctic.literals import integer, is_function
 from elenctic.relaxation import Reading
 from elenctic.traversal import fold
@@ -14,6 +15,10 @@ from elenctic.traversal import fold
 
 def _arguments(symbol: Symbol) -> list[Symbol]:
     return list(symbol.arguments)
+
+
+type Tally = tuple[int, int, tuple[Symbol, ...]]
+"""What clingo counts a weak-constraint instance by: its priority, weight and terms."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,6 +30,11 @@ class Payment:
     weight: int
     priority: int
     terms: tuple[Symbol, ...]
+
+    @property
+    def tally(self) -> Tally:
+        """The tuple clingo counts the instance by: instances that share it are paid once."""
+        return self.priority, self.weight, self.terms
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,20 +83,34 @@ class Instances:
         )
         return recorded in atoms
 
-    def paid(self, atoms: Iterable[Symbol]) -> frozenset[Payment]:
-        """Read the weak-constraint instances an answer set pays from its recorded atoms."""
-        found: set[Payment] = set()
-        for atom in atoms:
-            if not is_function(atom) or atom.name != self.reading.paid:
-                continue
-            number, values, weight_term, priority_term, terms = _arguments(atom)
-            weight, priority = integer(weight_term), integer(priority_term)
-            if weight is not None and priority is not None:
-                weak = self.reading.weak[number.number]
-                found.add(
-                    Payment(weak, tuple(values.arguments), weight, priority, tuple(terms.arguments))
-                )
-        return frozenset(found)
+    def _payment(self, atom: Symbol) -> Payment | None:
+        """Read the instance one recorded atom stands for, if it is one with a numeric weight."""
+        if not is_function(atom) or atom.name != self.reading.paid:
+            return None
+        number, values, weight_term, priority_term, terms = _arguments(atom)
+        weight, priority = integer(weight_term), integer(priority_term)
+        if weight is None or priority is None:
+            return None
+        weak = self.reading.weak[number.number]
+        return Payment(weak, tuple(values.arguments), weight, priority, tuple(terms.arguments))
+
+    def paid(self, atoms: Iterable[Symbol]) -> Mapping[Tally, Payment]:
+        """Read the weak-constraint instances an answer set pays, once each, from its atoms.
+
+        Instances with one tally are one payment, as clingo sums them; the first as written stands
+        for them.
+        """
+        found: dict[Tally, Payment] = {}
+        for payment in filter(None, map(self._payment, atoms)):
+            found[payment.tally] = min(found.get(payment.tally, payment), payment, key=_written)
+        return found
+
+    def senses(self, atoms: Iterable[Symbol]) -> Mapping[int, Sense]:
+        """Say which way each priority optimizes, from the instances the grounding could pay."""
+        written: dict[int, set[bool]] = {}
+        for payment in filter(None, map(self._payment, atoms)):
+            written.setdefault(payment.priority, set()).add(payment.weak.maximized)
+        return {priority: _sense(kinds) for priority, kinds in written.items()}
 
     def group(self, instance: Instance) -> tuple[Instance, ...]:
         """Return the instances of the same ground choice: one rule, the same values of its own."""
@@ -94,6 +118,29 @@ class Instances:
 
 
 type _Key = tuple[int, tuple[Symbol, ...], int]
+
+
+def _sense(maximized: set[bool]) -> Sense:
+    """Say the sense of a level from whether each statement at its priority is a `#maximize`."""
+    if len(maximized) > 1:
+        return Sense.MIXED
+    return Sense.MAXIMIZE if maximized == {True} else Sense.MINIMIZE
+
+
+def unmatched(payments: Mapping[Tally, Payment], others: Mapping[Tally, Payment]) -> list[Payment]:
+    """List the instances `payments` has that `others` does not pay a tally of, in written order."""
+    return sorted((p for tally, p in payments.items() if tally not in others), key=_standing)
+
+
+def _written(payment: Payment) -> tuple[int, tuple[str, ...]]:
+    """Order instances as written: by statement, then by the values of their variables."""
+    return payment.weak.rule.statement, tuple(map(spelled, payment.values))
+
+
+def _standing(payment: Payment) -> tuple[int, int, tuple[str, ...]]:
+    """Stand payments highest priority first, then as written."""
+    statement, values = _written(payment)
+    return -payment.priority, statement, values
 
 
 def _recorded(reading: Reading, atom: Symbol) -> Instance | tuple[_Key, Element] | None:

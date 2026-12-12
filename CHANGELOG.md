@@ -4,6 +4,23 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `Sense`, `Outranked.senses` and `Paid.maximized`: which way each priority optimizes, and
+  whether a weak constraint was written as a `#maximize`. In `--json` they are `senses` and
+  `maximized`; weights and costs there stay clingo's minimized sums.
+
+### Changed
+- An outranked result shows a priority that only `#maximize` writes as it was written: its costs
+  and what each weak constraint adds are gains, in the text and the TUI alike. A priority that
+  `#maximize` shares with `#minimize` or `:~` keeps clingo's sums, and says so.
+
+### Fixed
+- Weak constraints that share a priority, weight and terms are one payment, as clingo counts
+  them: an outranked result lists the first written once, and none that both sides pay.
+- A weak constraint of a negative weight, or a `#maximize`, is no longer written `+-3` or `--3`.
+
 ## [1.1.1] - 2026-12-11
 
 ### Added

@@ -205,15 +205,31 @@ class Explanation:
             raise ValueError(message)
 
 
+class Sense(StrEnum):
+    """Which way a level of the objective optimizes: what the statements at its priority say."""
+
+    MINIMIZE = auto()
+    """Every statement at the priority is a `#minimize` or a `:~`."""
+    MAXIMIZE = auto()
+    """Every statement at the priority is a `#maximize`: its cost is the negated sum it gains."""
+    MIXED = auto()
+    """Both kinds write the priority, so its cost is clingo's minimized sum and no more."""
+
+
 @dataclass(frozen=True, slots=True)
 class Paid:
-    """One weak-constraint instance an answer set pays: `weight` at `priority`, from `rule`."""
+    """One weak-constraint instance an answer set pays: `weight` at `priority`, from `rule`.
+
+    The `weight` is the one clingo minimizes: a `#maximize` element of weight `w` weighs `-w`, and
+    `maximized` says it was written as one.
+    """
 
     rule: Rule
     weight: int
     priority: int
     terms: tuple[Symbol, ...]
     substitution: Substitution
+    maximized: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,19 +237,27 @@ class Outranked:
     """The literals hold in some answer set, but the objective ranks each one below the optimum.
 
     `assuming` is the best cost with the literals, `optimum` the cost without them; `priority` is
-    the first priority, of `priorities` (highest first), at which they differ. `optimum_only` and
-    `assuming_only` are the weak-constraint instances each pays and the other does not, and
-    `explanation` says why the literals are absent from the optimum.
+    the first priority, of `priorities` (highest first), at which they differ. `senses` says, for
+    each of them, which way its level optimizes; the costs are clingo's minimized sums whatever
+    the sense. `optimum_only` and `assuming_only` are the weak-constraint instances each pays and
+    the other does not, and `explanation` says why the literals are absent from the optimum.
     """
 
     literals: Atoms
     priorities: tuple[int, ...]
+    senses: tuple[Sense, ...]
     optimum: Cost
     assuming: Cost
     priority: int
     optimum_only: tuple[Paid, ...]
     assuming_only: tuple[Paid, ...]
     explanation: Explanation
+
+    def sense_at(self, priority: int) -> Sense:
+        """Say which way the level at `priority` optimizes; one the objective lacks is minimized."""
+        if priority not in self.priorities:
+            return Sense.MINIMIZE
+        return self.senses[self.priorities.index(priority)]
 
 
 type Evidence = Explanation | Refutation | Outranked

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from elenctic.determination import Range, Refutation
-from elenctic.explanation import Explanation, Handle, Node, Outranked, Paid
+from elenctic.explanation import Explanation, Handle, Node, Outranked
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
@@ -21,10 +21,12 @@ from elenctic.legend import (
     OUTRANKED,
     VERDICT_ROLES,
     WHY,
+    Charge,
     Mark,
     Question,
     alone_of,
     answering,
+    charges,
     conjoined,
     counterexample,
     cut_short,
@@ -103,10 +105,10 @@ class Asking:
 class Paying:
     """A row of how the objective ranks a claim: the weak-constraint instances it is about.
 
-    Each is paid by one side only, more by the claim's side when `True`.
+    Each is paid by one side only.
     """
 
-    payments: tuple[tuple[Paid, bool], ...]
+    charges: tuple[Charge, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,17 +198,11 @@ def explained(
     return rows + [Row((), note) for note in guaranteed(explanation)]
 
 
-def _paying(outranked: Outranked) -> Paying:
-    """Take the instances one side pays and the other does not, the claim's side first."""
-    sides = ((outranked.assuming_only, True), (outranked.optimum_only, False))
-    return Paying(tuple((payment, more) for payments, more in sides for payment in payments))
-
-
 def _payments(ranked: Paying, lines_of: Lines) -> list[Row]:
     rows: list[Row] = []
-    for payment, more in ranked.payments:
-        one = Paying(((payment, more),))
-        arrow, *quote = paying(payment, lines_of(payment.rule.span), more=more)
+    for charge in ranked.charges:
+        one = Paying((charge,))
+        arrow, *quote = paying(charge, lines_of(charge.payment.rule.span))
         rows.append(
             Row((), arrow, children=[Row((), each, about=one) for each in quote], about=one)
         )
@@ -223,7 +219,7 @@ def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> l
         case Explanation() as explanation:
             rows += explained(explanation, glyphs, block, own=own, over=None)
         case Outranked() as outranked:
-            ranked = _paying(outranked)
+            ranked = Paying(charges(outranked))
             mark = _glyph(Mark.OUTRANKED, glyphs)
             rows.append(Row(mark, (Piece(OUTRANKED, Role.EMPHASIS),), about=ranked))
             rows += [Row((), phrase, about=ranked) for phrase in ranking(outranked)]

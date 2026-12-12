@@ -34,6 +34,7 @@ from elenctic.legend import (
     PENDING,
     PRESSED,
     SEARCHING,
+    SUMS,
 )
 from elenctic.literals import Literal
 from elenctic.paint import Color, Piece, Role, plain
@@ -42,6 +43,7 @@ from elenctic.program import Program
 from elenctic.report import Entry, Exit, Internal
 from elenctic.search import Limit
 from elenctic.session import Session, session
+from runs import BOTH_MIXED, DUPLICATED, LEVELS, MAXIMIZED, MIXED, NEGATIVE
 from test_explain_properties import ATOMS, RULES
 
 textual = pytest.importorskip("textual")
@@ -1940,3 +1942,74 @@ def test_a_title_with_no_room_beside_the_tally_is_left_out(
 
     drive(view, style, act, size=(width, 20))
     assert [title.strip() for title in titles] == ["1/5 passed, 4 fail"]
+
+
+SENSED = [
+    (MAXIMIZED, ["+2 at priority 0", "-3 at priority 0"]),
+    (MIXED, ["+1 at priority 0", "+3 at priority 0"]),
+    (NEGATIVE, ["-2 at priority 1", "+3 at priority 1"]),
+    (LEVELS, ["+1 at priority 1", "-3 at priority 2"]),
+    (DUPLICATED, ["+2 at priority 0"]),
+    (BOTH_MIXED, ["+1 at priority 2", "+3 at priority 2", "+1 at priority 1", "+3 at priority 1"]),
+]
+
+
+def _weighed(tmp_path: Path, text: str) -> tuple[str, ...]:
+    path = tmp_path / "weighed.lp"
+    path.write_text(text, encoding="utf-8")
+    return ("explain", str(path))
+
+
+@pytest.mark.parametrize(("text", "changes"), SENSED)
+def test_the_tui_rows_are_the_text_views_lines_with_each_weight_in_its_sense(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    text: str,
+    changes: list[str],
+) -> None:
+    argv = _weighed(tmp_path, text)
+    _, view, style = viewed(monkeypatch, *argv)
+    capsys.readouterr()
+    main([*argv, "--format", "text"])
+    rows = loaded(view)
+    assert follows_the_text_view(rows, style, capsys.readouterr().out)
+    shown = [plain(row.phrase) for row in flat(rows)]
+    assert [sum(change in line for line in shown) for change in changes] == [1] * len(changes)
+
+
+@pytest.mark.parametrize(
+    ("text", "noted"),
+    [(MAXIMIZED, False), (NEGATIVE, False), (LEVELS, False), (MIXED, True), (BOTH_MIXED, True)],
+)
+def test_the_tui_says_a_level_is_clingos_sum_where_both_senses_write_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, *, noted: bool
+) -> None:
+    _, view, _ = viewed(monkeypatch, *_weighed(tmp_path, text))
+    shown = [plain(row.phrase) for row in flat(loaded(view))]
+    assert any(SUMS in line for line in shown) == noted
+
+
+def test_the_pane_quotes_each_weight_in_the_sense_the_text_view_does(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    argv = _weighed(tmp_path, MAXIMIZED)
+    _, view, style = viewed(monkeypatch, *argv)
+    capsys.readouterr()
+    main([*argv, "--format", "text"])
+    text = capsys.readouterr().out.splitlines()
+    start = next(at for at, line in enumerate(text) if line.strip().endswith(PAID))
+    quotes = [line.rstrip() for line in text[start + 1 : start + 9]]
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, _starting("optimum"))
+        await pilot.pause()
+        seen.append(_pane(app))
+
+    drive(view, style, act, size=(160, 40))
+    assert seen == [[PAID, *quotes]]
+    assert any("+2 at priority 0" in line for line in quotes)
+    assert any("-3 at priority 0" in line for line in quotes)

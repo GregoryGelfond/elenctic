@@ -37,6 +37,7 @@ from elenctic.explanation import (
     Paid,
     Reason,
     Rule,
+    Sense,
     TheoryAtom,
     Unexpanded,
     Unexplained,
@@ -715,12 +716,55 @@ def differs(level: int) -> str:
     return f"first differs at {priority(level)}"
 
 
+BOTH: Final = "#maximize and #minimize"
+SUMS: Final = "clingo's minimized sums"
 PAID: Final = "weak constraints paid differently:"
 
 
-def paid(payment: Paid, *, more: bool) -> Phrase:
-    """Word a weak-constraint instance paid by one side only: `more` by the outranked one."""
-    phrase = (Piece(f"{'+' if more else '-'}{payment.weight} at {priority(payment.priority)}"),)
+def mixing(levels: Sequence[int]) -> str:
+    """Word that levels of an objective mix `#maximize` and `#minimize`, so show clingo's sums."""
+    if len(levels) == 1:
+        return f"{priority(levels[0])} mixes {BOTH}: its costs are {SUMS}"
+    return f"priorities {', '.join(map(str, levels))} mix {BOTH}: their costs are {SUMS}"
+
+
+def as_written(value: int, sense: Sense) -> int:
+    """Give a cost as its level shows it: negated where the level is maximized, as written."""
+    return -value if sense is Sense.MAXIMIZE else value
+
+
+@dataclass(frozen=True, slots=True)
+class Charge:
+    """A weak-constraint instance one side of a ranking pays and the other does not.
+
+    `more` is paid by the outranked side, rather than the optimum; `sense` is the level's.
+    """
+
+    payment: Paid
+    more: bool
+    sense: Sense
+
+    @property
+    def change(self) -> int:
+        """What the instance adds to the outranked side's cost beyond the optimum's, as shown."""
+        weight = self.payment.weight
+        return as_written(weight if self.more else -weight, self.sense)
+
+
+def charges(outranked: Outranked) -> tuple[Charge, ...]:
+    """List what each side of a ranking pays that the other does not, the outranked side first."""
+    sides = ((outranked.assuming_only, True), (outranked.optimum_only, False))
+    return tuple(
+        Charge(payment, more, outranked.sense_at(payment.priority))
+        for payments, more in sides
+        for payment in payments
+    )
+
+
+def paid(charge: Charge) -> Phrase:
+    """Word a weak-constraint instance paid by one side only, by how much it moves the cost."""
+    payment = charge.payment
+    phrase = (Piece(f"{charge.change:+d} at {priority(payment.priority)}"),)
     if not payment.substitution.bindings:
         return phrase
     return (*phrase, Piece(" "), Piece(str(payment.substitution), Role.ASIDE))
@@ -741,11 +785,16 @@ def ranking(outranked: Outranked) -> tuple[Phrase, ...]:
 
     def row(name: str, cost: tuple[int, ...], role: Role) -> Phrase:
         cost_cells = (
-            Piece(f"{v:>{_CELL}}", role if p == outranked.priority else Role.EMPHASIS)
-            for p, v in zip(outranked.priorities, cost, strict=False)
+            Piece(
+                f"{as_written(v, s):>{_CELL}}", role if p == outranked.priority else Role.EMPHASIS
+            )
+            for p, s, v in zip(outranked.priorities, outranked.senses, cost, strict=False)
         )
         return (Piece(f"  {name:<{pad}}"), *cost_cells)
 
+    mixed = [
+        p for p, s in zip(outranked.priorities, outranked.senses, strict=True) if s is Sense.MIXED
+    ]
     return (
         (Piece("1", Role.MARGIN), Piece(f" {possible(literals)}")),
         (Piece("2", Role.MARGIN), Piece(f" {COST:<{pad}}{cells}")),
@@ -755,6 +804,7 @@ def ranking(outranked: Outranked) -> tuple[Phrase, ...]:
             Piece("  "),
             Piece(differs(outranked.priority), Role.ASIDE),
         ),
+        *(((Piece("  "), Piece(mixing(mixed), Role.ASIDE)),) if mixed else ()),
         (Piece("3", Role.MARGIN), Piece(f" {PAID}")),
     )
 
@@ -791,11 +841,12 @@ def underlined(span: Span) -> tuple[str, str]:
     return " " * (span.start.column - 1), "^" * width
 
 
-def paying(payment: Paid, lines: Sequence[str] | None, *, more: bool) -> tuple[Phrase, ...]:
+def paying(charge: Charge, lines: Sequence[str] | None) -> tuple[Phrase, ...]:
     """Word a weak-constraint instance one side pays: where its rule is, quoted when it can be."""
+    payment = charge.payment
     span = payment.rule.span
-    said = paid(payment, more=more)
-    found = quoted(span, lines or (), Role.ERROR if more else Role.NOTE, said)
+    said = paid(charge)
+    found = quoted(span, lines or (), Role.ERROR if charge.more else Role.NOTE, said)
     if found:
         return (_located(span), *found)
     return (

@@ -26,6 +26,7 @@ from elenctic.report import Entry, Run
 from elenctic.search import Limit
 from elenctic.session import evidenced
 from elenctic.verdicts import Ended, Report, Verdict
+from runs import BOTH_MIXED, DUPLICATED, LEVELS, MAXIMIZED, MIXED, NEGATIVE
 
 EXAMPLES = Path(__file__).parent.parent / "docs" / "examples"
 COLORED = Presentation(Style(Color.ON, Glyphs.PLAIN), Style(Color.ON, Glyphs.PLAIN))
@@ -343,3 +344,81 @@ def test_a_rule_instance_a_program_writes_is_made_legible() -> None:
     text = shown(program)
     assert "\x1b" not in text
     assert 'q :- r("\\x1b[2J"), not s.' in text
+
+
+def costs(text: str) -> list[str]:
+    """Pick the rows of the table of costs, as the text view words them."""
+    return [line for line in text.splitlines() if re.match(r"\s+(assuming b|optimum)\s", line)]
+
+
+def paid_lines(text: str) -> list[str]:
+    """Pick what the quotes of the weak constraints paid differently say."""
+    return re.findall(r"\^ ([+-]\d+ at priority \d+)", text)
+
+
+def test_a_maximized_level_shows_its_costs_as_what_is_gained() -> None:
+    first, second = costs(shown(Program(MAXIMIZED, "t.lp"), max_depth=0))
+    assert first.split() == ["assuming", "b", "2"]
+    assert second.split()[:2] == ["optimum", "3"]
+
+
+def test_a_maximized_level_shows_what_each_side_gains_in_the_sign_it_was_written() -> None:
+    assert paid_lines(shown(Program(MAXIMIZED, "t.lp"), max_depth=0)) == [
+        "+2 at priority 0",
+        "-3 at priority 0",
+    ]
+
+
+def test_a_maximized_level_says_nothing_of_clingos_sign() -> None:
+    assert "mixes" not in shown(Program(MAXIMIZED, "t.lp"), max_depth=0)
+
+
+def test_a_level_of_both_senses_shows_clingos_minimized_sums_and_says_so() -> None:
+    text = shown(Program(MIXED, "t.lp"), max_depth=0)
+    first, second = costs(text)
+    assert first.split() == ["assuming", "b", "1"]
+    assert second.split()[:2] == ["optimum", "-3"]
+    assert (
+        "  priority 0 mixes #maximize and #minimize: its costs are clingo's minimized sums\n"
+        in text
+    )
+    assert paid_lines(text) == ["+1 at priority 0", "+3 at priority 0"]
+
+
+def test_each_level_shows_its_costs_in_its_own_sense() -> None:
+    text = shown(Program(LEVELS, "t.lp"), max_depth=0)
+    first, second = costs(text)
+    assert first.split() == ["assuming", "b", "0", "1"]
+    assert second.split()[:3] == ["optimum", "3", "0"]
+    assert paid_lines(text) == ["+1 at priority 1", "-3 at priority 2"]
+
+
+def test_a_weak_constraint_of_a_negative_weight_is_shown_with_one_sign() -> None:
+    text = shown(Program(NEGATIVE, "t.lp"), max_depth=0)
+    assert paid_lines(text) == ["-2 at priority 1", "+3 at priority 1"]
+    assert "+-" not in text
+    assert "--3" not in text
+
+
+def test_levels_of_both_senses_are_named_together() -> None:
+    text = shown(Program(BOTH_MIXED, "t.lp"), max_depth=0)
+    assert (
+        "  priorities 2, 1 mix #maximize and #minimize: their costs are clingo's minimized sums\n"
+        in text
+    )
+
+
+def test_a_weak_constraint_with_variables_is_shown_with_what_they_stand_for() -> None:
+    text = "{ p(1..2) }.\n:~ p(X). [X@1,X]\n% @expect sat\n% @cautious optimal { p(2) }\n"
+    assert "^ +2 at priority 1 {X=2}\n" in shown(Program(text, "t.lp"), max_depth=0)
+
+
+def test_a_tuple_written_three_ways_is_quoted_once_where_it_is_first_written() -> None:
+    text = shown(Program(DUPLICATED, "t.lp"), max_depth=0)
+    assert paid_lines(text) == ["+2 at priority 0"]
+    assert " --> t.lp:3:13\n" in text
+
+
+@pytest.mark.parametrize("text", [MAXIMIZED, NEGATIVE, LEVELS, DUPLICATED])
+def test_no_level_of_one_sense_is_said_to_mix_the_two(text: str) -> None:
+    assert "mix" not in shown(Program(text, "t.lp"), max_depth=0)
