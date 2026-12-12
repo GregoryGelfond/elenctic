@@ -1295,6 +1295,9 @@
               "$ref": "#/$defs/no_rule"
             },
             {
+              "$ref": "#/$defs/uninstantiated"
+            },
+            {
               "$ref": "#/$defs/unexpanded"
             },
             {
@@ -1823,6 +1826,34 @@
               "type": "null"
             }
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "uninstantiated": {
+      "type": "object",
+      "required": [
+        "kind",
+        "rule",
+        "substitution",
+        "instance",
+        "literal"
+      ],
+      "properties": {
+        "kind": {
+          "const": "uninstantiated"
+        },
+        "rule": {
+          "$ref": "#/$defs/rule"
+        },
+        "substitution": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "literal": {
+          "type": "string"
         }
       },
       "additionalProperties": false

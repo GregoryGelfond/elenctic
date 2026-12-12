@@ -170,7 +170,8 @@ is placed as `--spans` places it, `enc.lp:2`:
 | `b; … :- q.  line 3: another disjunct holds (1 holds)` | the disjunction could have had it, and another disjunct holds in its place |
 | `not N = #count { … }  aggregate, line 6: is 1, needs = 2` | an aggregate, its value and its guard; a `#min` or `#max` reads alike, its value a term: `is #sup, needs > 5` |
 | `&sum { s } >= 7  the theory holds under { s=7 }` | a theory atom, and the assignment of its variables |
-| `not p  no rule instance can derive it` | no instance's body can ever hold |
+| `not p  no rule instance can derive it` | no instance's body can ever hold; under it, each rule whose head matches `p` |
+| `p :- q(a), r(a).  line 4: no instance, q(a) never holds` | a rule whose head matches the atom, written under what every binding agrees on, and the first literal of its body that no binding gets past; under it, the atoms that literal needs, which no rule instance can derive either |
 | `^ p(a)  shown above [1/p(a)]` | a node drawn once already, by its handle |
 | `... not p  not expanded (depth 3)` | the tree stops at `--max-depth` |
 | `p  not explained: …` | a rule with a construct no reason covers yet (a conditional literal, a head aggregate, a body aggregate written `1 { … } 2`) |
@@ -592,7 +593,8 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `TheoryAtom` | a theory atom and the `assignment` of its variables |
 | `Unsupported` | absent: `candidates` instances could derive it, each a child |
 | `Blocked` | an instance that does not fire, and its first `literal` that fails |
-| `NoRule` | absent: no instance's body can ever hold |
+| `NoRule` | absent: no instance's body can ever hold; a child for each rule whose head matches the atom |
+| `Uninstantiated` | a rule whose head matches an atom no instance derives: its `instance` and first `literal` that never holds, under the `substitution` every binding agrees on |
 | `Unexpanded` | the explanation stops here, at its `max_depth` |
 | `Unexplained` | a construct no reason covers yet; its `rule`, if any |
 | `Rule` | a statement of the source: its index, `span` and `text` |

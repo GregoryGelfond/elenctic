@@ -33,10 +33,12 @@ from elenctic.explanation import (
     TheoryAtom,
     Unexpanded,
     Unexplained,
+    Uninstantiated,
     Unsupported,
 )
 from elenctic.holding import Holding, positive_atom
 from elenctic.instances import Instances, order
+from elenctic.instantiation import Attempt
 from elenctic.literals import Symbol
 from elenctic.search import Limit
 from elenctic.written import Writer, choice_bounds, negated, values_of
@@ -80,7 +82,17 @@ class _Theory:
     at: int
 
 
-type _Task = _Present | _Absent | _Branch | _Counted | _Theory
+@dataclass(frozen=True, slots=True)
+class _Attempted:
+    """A rule whose head matches an atom no instance can derive, under the handle of its absence."""
+
+    handle: Handle
+    atom: Symbol
+    attempt: Attempt
+    depth: int
+
+
+type _Task = _Present | _Absent | _Branch | _Counted | _Theory | _Attempted
 
 
 class _Explainer:
@@ -207,7 +219,7 @@ class _Explainer:
                 return f"{self._index}/{atom}"
             case _Absent(atom, _):
                 return f"{self._index}/{_NOT}{atom}"
-            case _Branch(_, handle, _, _):
+            case _Branch(_, handle, _, _) | _Attempted(handle, _, _, _):
                 return handle
             case _Counted(instance, at, _):
                 part = instance.clause.body[at]
@@ -231,6 +243,8 @@ class _Explainer:
                 return self._counted(instance, at, depth, handle)
             case _Theory(instance, at):
                 return self._theory(instance, at, handle)
+            case _Attempted(_, atom, attempt, depth):
+                return self._attempted(atom, attempt, depth, handle)
 
     def _present(self, atom: Symbol, handle: Handle) -> tuple[Node, list[_Task]]:
         instance = self._support.get(atom)
@@ -294,15 +308,12 @@ class _Explainer:
             return Node(handle, str(atom), holds=False, reason=Unexpanded(depth)), []
         candidates = self._instances.candidates(atom)
         if not candidates:
-            return Node(handle, str(atom), holds=False, reason=NoRule()), []
-        keys: dict[str, int] = {}
-        below: list[_Task] = []
-        for instance in candidates:
-            key = instance.key
-            seen = keys.get(key, 0)
-            keys[key] = seen + 1
-            name = f"{handle}#{key}" + (f".{seen}" if seen else "")
-            below.append(_Branch(handle, name, instance, depth))
+            return self._underivable(atom, depth, handle)
+        names = _named(handle, [instance.key for instance in candidates])
+        below: list[_Task] = [
+            _Branch(handle, name, instance, depth)
+            for name, instance in zip(names, candidates, strict=True)
+        ]
         return (
             Node(
                 handle,
@@ -313,6 +324,30 @@ class _Explainer:
             ),
             below,
         )
+
+    def _underivable(self, atom: Symbol, depth: int, handle: Handle) -> tuple[Node, list[_Task]]:
+        """Say no instance can derive an atom, under each rule whose head matches it."""
+        found = self._instances.attempts.of(atom)
+        names = _named(handle, [f"r{a.clause.rule.statement}" for a in found])
+        below: list[_Task] = [
+            _Attempted(name, atom, attempt, depth)
+            for name, attempt in zip(names, found, strict=True)
+        ]
+        node = Node(handle, str(atom), holds=False, reason=NoRule(), children=self._handles(below))
+        return node, below
+
+    def _attempted(
+        self, atom: Symbol, attempt: Attempt, depth: int, handle: Handle
+    ) -> tuple[Node, list[_Task]]:
+        """Say which literal of a rule never holds, and why each atom it needs cannot."""
+        rule = attempt.clause.rule
+        if attempt.literal is None:
+            return Node(handle, str(atom), holds=False, reason=Unexplained(rule)), []
+        below = [self._why_not(needed, depth) for needed in attempt.needed]
+        reason = Uninstantiated(rule, attempt.substitution, attempt.instance, attempt.literal)
+        return Node(
+            handle, str(atom), holds=False, reason=reason, children=self._handles(below)
+        ), below
 
     def _branch(self, instance: Instance, depth: int, handle: Handle) -> tuple[Node, list[_Task]]:
         clause = instance.clause
@@ -401,6 +436,17 @@ class _Explainer:
 
 _UNFORCED: Final = frozenset({Form.CHOICE, Form.DISJUNCTION})
 """The forms whose body holding does not force the atom: a choice, and a disjunction."""
+
+
+def _named(handle: Handle, keys: Iterable[str]) -> list[Handle]:
+    """Name each branch under a handle by its key, numbering the keys that repeat."""
+    seen: dict[str, int] = {}
+    names: list[Handle] = []
+    for key in keys:
+        count = seen.get(key, 0)
+        seen[key] = count + 1
+        names.append(f"{handle}#{key}" + (f".{count}" if count else ""))
+    return names
 
 
 def _released(pending: list[int]) -> bool:

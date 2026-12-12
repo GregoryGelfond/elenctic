@@ -22,6 +22,7 @@ from elenctic.explanation import (
     TheoryAtom,
     Unexpanded,
     Unexplained,
+    Uninstantiated,
     Unsupported,
 )
 from elenctic.glyphs import Glyphs
@@ -110,6 +111,7 @@ REASONS: list[tuple[Reason, Mark]] = [
     (Blocked(RULE, NONE, "p :- q.", "q"), Mark.ABSENT),
     (Unsupported(1), Mark.ABSENT),
     (NoRule(), Mark.ABSENT),
+    (Uninstantiated(RULE, NONE, "p :- q.", "q"), Mark.ABSENT),
     (Unexplained(None), Mark.ABSENT),
 ]
 

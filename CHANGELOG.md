@@ -22,6 +22,12 @@ All notable changes are recorded here. The format follows
   and `#inf` when they count nothing, against their guards, with the elements they count and
   those they could. `Extremum` is that reason, its `value` a term; in `--json` its kind is
   `extremum`, its `value` a string. In the text and the TUI alike.
+- An atom no rule instance can derive is no longer a bare leaf: under it, each rule whose head
+  matches the atom shows the first literal of its body that never holds, under what every way of
+  getting there binds alike (`line 4: no instance, 5 > lim never holds`), and the atoms that
+  literal needs are explained in turn, as deep as `--max-depth` allows. `Uninstantiated` is
+  that reason; in `--json` its kind is `uninstantiated`. A rule whose head grounding cannot
+  match is `not explained`. In the text and the TUI alike.
 
 ### Changed
 - A disjunctive head is no longer explained as a choice: a disjunct that holds is a disjunct, not

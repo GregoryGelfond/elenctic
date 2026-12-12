@@ -67,6 +67,7 @@ from elenctic.explanation import (
     TheoryAtom,
     Unexpanded,
     Unexplained,
+    Uninstantiated,
     Unsupported,
 )
 from elenctic.extension import Extension
@@ -226,6 +227,7 @@ __all__ = [
     "Unexpanded",
     "Unexplained",
     "Unifier",
+    "Uninstantiated",
     "Unreached",
     "Unsupported",
     "Valuation",

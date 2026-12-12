@@ -324,6 +324,31 @@ def test_every_row_of_a_disjunction_s_explanation_is_the_text_views_line(
     assert not any("chosen" in row for row in painted_rows)
 
 
+UNDERIVABLE: Final = (
+    "a :- b. b :- a.",
+    "n(1..2). a :- n(X), X > 5. b :- c(X), n(X).",
+)
+
+
+@pytest.mark.parametrize("text", UNDERIVABLE)
+@pytest.mark.parametrize("glyphs", list(Glyphs))
+def test_every_row_of_an_atom_no_instance_derives_is_the_text_views_line(
+    text: str, glyphs: Glyphs
+) -> None:
+    opening = session(Program(text, "t.lp"), Solver.CLINGO)
+    assert isinstance(opening, Session)
+    found = opening.solve()
+    assert isinstance(found, Consistent)
+    counterexample = Counterexample(found.evidence.first, 1, None)
+    explanation = opening.explain([Literal("a"), Literal("b")], counterexample)
+    style = Style(Color.OFF, glyphs)
+    lines = explanation_lines(explanation, style, spans=False, own="t.lp")
+    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    assert follows_the_text_view(rows, style, "\n".join(lines))
+    painted_rows = [painted(row, style) for row in flat(rows)]
+    assert sum(": no instance, " in row and " never holds" in row for row in painted_rows) == 2
+
+
 def test_a_row_that_is_not_the_text_views_line_is_caught() -> None:
     row = Row((), ())
     row.ansi = "not a line"
