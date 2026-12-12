@@ -28,6 +28,7 @@ from elenctic.explanation import (
     Counterexample,
     Derived,
     Explanation,
+    Extremum,
     Fact,
     Minimality,
     Node,
@@ -229,6 +230,7 @@ _MARK_OF: Final[Mapping[type[Reason], Mark]] = {
     NotChosen: Mark.CHOSEN,
     Fact: Mark.FACT,
     Aggregate: Mark.AGGREGATE,
+    Extremum: Mark.AGGREGATE,
     TheoryAtom: Mark.THEORY_ATOM,
     Unexpanded: Mark.UNEXPANDED,
 }
@@ -297,7 +299,7 @@ def words(node: Node, own: str) -> Phrase:  # noqa: PLR0911
             return (Piece(_line(rule.span, own), Role.REFERENCE),)
         case Chosen() | NotChosen():
             return _choice(node.reason, own)
-        case Aggregate(rule, _, _, _, value, guard):
+        case Aggregate(rule, _, _, _, value, guard) | Extremum(rule, _, _, _, value, guard):
             return (
                 Piece(f"aggregate, {_line(rule.span, own)}:", Role.REFERENCE),
                 Piece(" "),
@@ -366,6 +368,7 @@ def cited(reason: Reason) -> tuple[Rule, str] | None:
             | NotChosen(rule, substitution)
             | Blocked(rule, substitution)
             | Aggregate(rule, substitution)
+            | Extremum(rule, substitution)
         ):
             return rule, "" if not substitution.bindings else str(substitution)
         case Fact(rule):

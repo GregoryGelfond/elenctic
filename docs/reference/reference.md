@@ -166,12 +166,12 @@ is placed as `--spans` places it, `enc.lp:2`:
 | `not p(a)  no rule fires (N candidates)` | absent; one line below for each instance that could derive it |
 | `p(a) :- q(a).  line 5: blocked by q(a)` | this instance does not fire: its first literal that fails |
 | `… line 4: not chosen (2 of 2..3 chosen)` | the choice could have made it and did not |
-| `not N = #count { … }  aggregate, line 6: is 1, needs = 2` | an aggregate, its value and its guard |
+| `not N = #count { … }  aggregate, line 6: is 1, needs = 2` | an aggregate, its value and its guard; a `#min` or `#max` reads alike, its value a term: `is #sup, needs > 5` |
 | `&sum { s } >= 7  the theory holds under { s=7 }` | a theory atom, and the assignment of its variables |
 | `not p  no rule instance can derive it` | no instance's body can ever hold |
 | `^ p(a)  shown above [1/p(a)]` | a node drawn once already, by its handle |
 | `... not p  not expanded (depth 3)` | the tree stops at `--max-depth` |
-| `p  not explained: …` | a rule with a construct no reason covers yet (`#min`, `#max`, a conditional literal, a head aggregate) |
+| `p  not explained: …` | a rule with a construct no reason covers yet (a conditional literal, a head aggregate, a body aggregate written `1 { … } 2`) |
 
 A step with more than one child branches with `├──` and `└──`. The only child of a step that is not
 a root sits at that step's indent with no branch, so a chain of single reasons keeps one indent
@@ -578,12 +578,13 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
 | `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, and its `children` by handle |
 | `Handle` | a node's name, built from what it says: `1/p(a)`, `1/not p(a)`, and `1/not p(a)#r8(a)` for the instance of statement 8 with its variables' values `(a)`; `1/` is the counterexample's index |
-| `Reason` | why a node holds or not: one of the eleven below |
+| `Reason` | why a node holds or not: one of the twelve below |
 | `Fact` | holds: a fact, its `rule` |
 | `Derived` | holds: a rule instance, its `substitution`, the ground `instance`, and its `conditions` (the literals not expanded) |
 | `Chosen` | holds: a choice made, its bounds and how many were `chosen` |
 | `NotChosen` | could hold: the choice could have made it, and did not |
 | `Aggregate` | an aggregate, its ground `atom`, its `value` and its `guard`; its children are the elements counted, and those missing when it fails |
+| `Extremum` | a `#min` or `#max`, as an `Aggregate`, its `value` a term: the least or greatest weight in clingo's order of terms, `#sup` or `#inf` when it counts none; in `--json` its kind is `extremum` and its `value` a string |
 | `TheoryAtom` | a theory atom and the `assignment` of its variables |
 | `Unsupported` | absent: `candidates` instances could derive it, each a child |
 | `Blocked` | an instance that does not fire, and its first `literal` that fails |

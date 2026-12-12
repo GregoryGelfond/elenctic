@@ -48,8 +48,13 @@ _FUNCTIONS: Final[Mapping[AggregateFunction, str]] = {
     AggregateFunction.Count: "count",
     AggregateFunction.Sum: "sum",
     AggregateFunction.SumPlus: "sum+",
+    AggregateFunction.Min: "min",
+    AggregateFunction.Max: "max",
 }
-"""The aggregate functions whose value is read here; `#min` and `#max` are not yet."""
+"""Each aggregate function clingo has, as a body aggregate writes it."""
+
+EXTREMA: Final = frozenset({"min", "max"})
+"""The aggregate functions whose value is a weight of any term, not a number of elements."""
 
 
 class Form(Enum):
@@ -268,21 +273,14 @@ def read_condition(literal: AST) -> Part | None:
 
 
 def _aggregate(literal: AST, atom: AST, negations: int) -> Part | None:
-    function = _FUNCTIONS.get(AggregateFunction(tree.number(atom, "function")))
+    function = _FUNCTIONS[AggregateFunction(tree.number(atom, "function"))]
     elements: list[tuple[Part, ...]] = []
     for element in tree.children(atom, "elements"):
         parts = [read_condition(c) for c in tree.children(element, "condition")]
-        if function is None or any(part is None for part in parts):
+        if any(part is None for part in parts):
             return None
         elements.append(tuple(part for part in parts if part is not None))
-    return Part(
-        Kind.AGGREGATE,
-        negations,
-        literal,
-        function or "",
-        _guards(atom),
-        tuple(elements),
-    )
+    return Part(Kind.AGGREGATE, negations, literal, function, _guards(atom), tuple(elements))
 
 
 def read_part(literal: AST) -> Part | None:

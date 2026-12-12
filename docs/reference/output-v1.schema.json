@@ -1024,6 +1024,42 @@
       },
       "additionalProperties": false
     },
+    "extremum": {
+      "type": "object",
+      "required": [
+        "kind",
+        "rule",
+        "substitution",
+        "instance",
+        "atom",
+        "value",
+        "guard"
+      ],
+      "properties": {
+        "kind": {
+          "const": "extremum"
+        },
+        "rule": {
+          "$ref": "#/$defs/rule"
+        },
+        "substitution": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "atom": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "guard": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "fact": {
       "type": "object",
       "required": [
@@ -1211,6 +1247,9 @@
             },
             {
               "$ref": "#/$defs/aggregate"
+            },
+            {
+              "$ref": "#/$defs/extremum"
             },
             {
               "$ref": "#/$defs/theory_atom"

@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from elenctic.clauses import Form, Instance, Kind, Part, atom_of, ground_text
+from elenctic.clauses import EXTREMA, Form, Instance, Kind, Part, atom_of, ground_text
 from elenctic.determination import Valuation
 from elenctic.explanation import (
     Aggregate,
@@ -21,6 +21,7 @@ from elenctic.explanation import (
     Counterexample,
     Derived,
     Explanation,
+    Extremum,
     Fact,
     Handle,
     Minimality,
@@ -380,13 +381,11 @@ class _Explainer:
                         break
         unique = list(dict.fromkeys(below))
         text = ground_text(atom_of(part), values_of(instance))
-        reason = Aggregate(
-            instance.clause.rule,
-            instance.substitution,
-            self._writer.text(instance),
-            text,
-            found.value,
-            found.guard,
+        cited = (instance.clause.rule, instance.substitution, self._writer.text(instance), text)
+        reason = (
+            Extremum(*cited, found.value, found.guard)
+            if part.function in EXTREMA
+            else Aggregate(*cited, found.value.number, found.guard)
         )
         return Node(
             handle, text, holds=found.holds, reason=reason, children=self._handles(unique)

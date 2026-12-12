@@ -29,9 +29,10 @@ RULES = (
     "{ a }.", "{ b }.", "b :- not a.", "c :- a, b.", "c :- not b.", "d :- c.", "d :- e.",
     "e :- d.", "{ q(1..3) }.", "f :- #count { X: q(X) } >= 2.", "g(X) :- q(X), not h(X).",
     "h(2).", "1 { r; s } 1.", "t :- r, not a.", ":- t, b.", "u ; v :- c.", "w :- not f, q(1).",
+    "m :- #min { X: q(X) } < 2.", "n :- #max { X: q(X) } >= 3.",
 )  # fmt: skip
 ATOMS = (
-    *(Literal(name) for name in "abcdefrstuvw"),
+    *(Literal(name) for name in "abcdefmnrstuvw"),
     *(Literal(name, (Number(i),)) for name in "gq" for i in (1, 2, 3)),
     Literal("h", (Number(2),)),
 )

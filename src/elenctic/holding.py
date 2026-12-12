@@ -7,7 +7,7 @@ from typing import Final
 
 from elenctic.clauses import Instance, Kind, Part
 from elenctic.instances import Element, Instances
-from elenctic.literals import Number, Symbol, integer
+from elenctic.literals import Infimum, Number, Supremum, Symbol, integer
 
 _COMPARE: Final[Mapping[str, Callable[[Symbol, Symbol], bool]]] = {
     "=": operator.eq,
@@ -30,7 +30,7 @@ class Value:
 
     counted: tuple[Element, ...]
     missing: tuple[Element, ...]
-    value: int
+    value: Symbol
     holds: bool
     guard: str
 
@@ -84,7 +84,7 @@ class Holding:
         value = _aggregate_value(part.function, counted)
         bounds = [b for side in instance.body[at].arguments for b in side.arguments]
         holds = all(
-            _COMPARE[guard.operator](Number(value), bound)
+            _COMPARE[guard.operator](value, bound)
             for guard, bound in zip(part.guards, bounds, strict=True)
         )
         guard = ", ".join(f"{g.operator} {b}" for g, b in zip(part.guards, bounds, strict=True))
@@ -101,9 +101,21 @@ class Holding:
         ]
 
 
-def _aggregate_value(function: str, counted: Sequence[Element]) -> int:
+def _aggregate_value(function: str, counted: Sequence[Element]) -> Symbol:
+    """Evaluate an aggregate as clingo does, over the distinct tuples of the elements it counts.
+
+    `#min` and `#max` compare the first term of each tuple in clingo's order of terms, and are
+    `#sup` and `#inf` over none; `#sum` and `#sum+` add the integer ones, `#sum+` the positive.
+    """
     tuples = {element.terms for element in counted}
-    if function == "count":
-        return len(tuples)
-    weights = [w for t in tuples if t and (w := integer(t[0])) is not None]
-    return sum(w for w in weights if function == "sum" or w > 0)
+    weights = [t[0] for t in tuples if t]
+    match function:
+        case "count":
+            return Number(len(tuples))
+        case "min":
+            return min(weights, default=Supremum)
+        case "max":
+            return max(weights, default=Infimum)
+        case _:
+            numbers = [n for w in weights if (n := integer(w)) is not None]
+            return Number(sum(n for n in numbers if function == "sum" or n > 0))

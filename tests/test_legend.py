@@ -1,7 +1,7 @@
 import unicodedata
 
 import pytest
-from clingo import parse_term
+from clingo import Supremum, parse_term
 
 from elenctic.determination import NoAssumptions, NotThese, These, Truncation, Valuation
 from elenctic.display import legible
@@ -10,6 +10,7 @@ from elenctic.explanation import (
     Blocked,
     Chosen,
     Derived,
+    Extremum,
     Fact,
     Minimality,
     Node,
@@ -98,6 +99,10 @@ REASONS: list[tuple[Reason, Mark]] = [
     (Chosen(RULE, NONE, "{ p }.", None, None, 1), Mark.CHOSEN),
     (NotChosen(RULE, NONE, "{ p }.", 1, 1, 0), Mark.CHOSEN),
     (Aggregate(RULE, NONE, "p :- 2 = #count { q }.", "2 = #count { q }", 1, "= 2"), Mark.AGGREGATE),
+    (
+        Extremum(RULE, NONE, "p :- #min { q } > 1.", "1 < #min { q }", Supremum, "> 1"),
+        Mark.AGGREGATE,
+    ),
     (TheoryAtom("&sum { s } >= 7", frozenset()), Mark.THEORY_ATOM),
     (Unexpanded(3), Mark.UNEXPANDED),
     (Blocked(RULE, NONE, "p :- q.", "q"), Mark.ABSENT),

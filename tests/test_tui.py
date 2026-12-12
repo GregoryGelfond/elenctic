@@ -270,6 +270,31 @@ def test_every_row_of_any_explanation_is_the_text_views_line(
     assert follows_the_text_view(rows, style, text)
 
 
+EXTREMA: Final = (
+    "{ q(1..3) }. :- not q(3). p :- #min { X: q(X) } = 2. r :- not #max { X: q(X) } < 1.",
+    "{ q(1); q(9) }. :- q(_). p :- #max { X: q(X) } > 5. r :- #min { X: q(X) } > 5.",
+)
+
+
+@pytest.mark.parametrize("text", EXTREMA)
+@pytest.mark.parametrize("glyphs", list(Glyphs))
+def test_every_row_of_an_extremum_s_explanation_is_the_text_views_line(
+    text: str, glyphs: Glyphs
+) -> None:
+    opening = session(Program(text, "t.lp"), Solver.CLINGO)
+    assert isinstance(opening, Session)
+    found = opening.solve()
+    assert isinstance(found, Consistent)
+    counterexample = Counterexample(found.evidence.first, 1, None)
+    explanation = opening.explain([Literal("p"), Literal("r")], counterexample)
+    style = Style(Color.OFF, glyphs)
+    lines = explanation_lines(explanation, style, spans=False, own="t.lp")
+    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    assert follows_the_text_view(rows, style, "\n".join(lines))
+    painted_rows = [painted(row, style) for row in flat(rows)]
+    assert sum("aggregate, line 1: is " in row for row in painted_rows) == 2
+
+
 def test_a_row_that_is_not_the_text_views_line_is_caught() -> None:
     row = Row((), ())
     row.ansi = "not a line"
