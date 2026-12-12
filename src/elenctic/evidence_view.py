@@ -190,10 +190,25 @@ def _tree(pen: _Pen, explanation: Explanation, *, spans: bool, own: str) -> list
     return _Tree(nodes, pen, spans, own, set(), []).draw(explanation.roots)
 
 
-def outranked_lines(
-    outranked: Outranked, style: Style, lines_of: Lines, *, spans: bool, own: str
+def outranked_lines(  # noqa: PLR0913
+    outranked: Outranked,
+    style: Style,
+    lines_of: Lines,
+    *,
+    spans: bool,
+    own: str,
+    over: Range | None = None,
 ) -> list[str]:
-    """Write how the objective ranks the literals below the optimum, and why it lacks them."""
+    """Write how the objective ranks the literals below the optimum, and why it lacks them.
+
+    The optimum is one asked for `over` a range, else a counterexample to a failed claim.
+    """
+    lines = ranking_lines(outranked, style, lines_of)
+    return lines + explanation_lines(outranked.explanation, style, spans=spans, own=own, over=over)
+
+
+def ranking_lines(outranked: Outranked, style: Style, lines_of: Lines) -> list[str]:
+    """Write how the objective ranks the literals below the optimum, and the weak constraints."""
     pen = _Pen(style)
     lines = [
         f"  {pen.glyph(Mark.OUTRANKED)}{pen(Role.EMPHASIS, OUTRANKED)}",
@@ -201,8 +216,7 @@ def outranked_lines(
     ]
     for charge in charges(outranked):
         lines += map(pen.phrase, paying(charge, lines_of(charge.payment.rule.span)))
-    lines.append(pen.margin("  |"))
-    return lines + explanation_lines(outranked.explanation, style, spans=spans, own=own)
+    return [*lines, pen.margin("  |")]
 
 
 def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bool) -> list[str]:
@@ -227,8 +241,9 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
 def why_lines(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Refutation | Ended,
+    result: Explanation | Outranked | Refutation | Ended,
     style: Style,
+    lines_of: Lines,
     *,
     spans: bool,
     over: Range,
@@ -240,10 +255,13 @@ def why_lines(  # noqa: PLR0913
     """
     pen = _Pen(style)
     lines = pen.heading(Role.NOTE, WHY, asked, source)
-    if isinstance(result, Explanation):
-        lines += explanation_lines(result, style, spans=spans, own=source, over=over)
-    else:
-        lines.append(pen.line(unfound(result)))
+    match result:
+        case Explanation():
+            lines += explanation_lines(result, style, spans=spans, own=source, over=over)
+        case Outranked():
+            lines += outranked_lines(result, style, lines_of, spans=spans, own=source, over=over)
+        case _:
+            lines.append(pen.line(unfound(result)))
     return [*lines, ""]
 
 
@@ -269,12 +287,14 @@ def ask_lines(
     return [*lines, *_answering(pen, question, cast("All", query), result, result.answer), ""]
 
 
-def warrant_lines(source: str, warrant: Warrant, style: Style, *, spans: bool) -> list[str]:
+def warrant_lines(
+    source: str, warrant: Warrant, style: Style, lines_of: Lines, *, spans: bool
+) -> list[str]:
     """Write the block that shows a warrant, headed `why:` and the instance it is of.
 
     It names the answer sets that witness the answer, each with its derivation, `spans` adding
     each rule as written, and, for an answer every answer set must give, what shows that none
-    overturns it.
+    overturns it; then how the objective ranks what the query asks, if it outranks it.
     """
     pen = _Pen(style)
     instance = conjoined(warrant.query)
@@ -286,6 +306,8 @@ def warrant_lines(source: str, warrant: Warrant, style: Style, *, spans: bool) -
     lines += [pen.answer_set(unreached(each, instance)) for each in warrant.unreached]
     kept = overturned(warrant)
     lines += [] if kept is None else [pen.line(kept)]
+    if warrant.outranked is not None:
+        lines += ranking_lines(warrant.outranked, style, lines_of)
     return [*lines, *(pen.line(each) for each in warranted(warrant, instance)), ""]
 
 

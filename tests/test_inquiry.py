@@ -7,7 +7,7 @@ from typing import override
 import pytest
 
 from elenctic.determination import NoAssumptions, Range, These, Truncation
-from elenctic.explanation import Explanation
+from elenctic.explanation import Explanation, Outranked
 from elenctic.inquiry import AskExit, WhyExit, ask, why
 from elenctic.literals import Assumption, Function, Literal, Number, Symbol
 from elenctic.patterns import Pattern
@@ -37,10 +37,11 @@ def test_why_explains_the_answer_set_asked_for_by_its_index() -> None:
 
 def test_why_counts_the_optima_under_optimal() -> None:
     program = Program("1 { a; b; c } 1. #minimize { 1 : a; 1 : b; 2 : c }.", "t.lp")
-    explained = why(program, Literal("c"), index=2, over=Range.OPTIMAL)
-    assert isinstance(explained, Explanation)
-    assert (explained.counterexample.index, explained.counterexample.read) == (2, 2)
-    assert Literal("c") not in explained.counterexample.answer_set.atoms
+    outranked = why(program, Literal("c"), index=2, over=Range.OPTIMAL)
+    assert isinstance(outranked, Outranked)
+    counterexample = outranked.explanation.counterexample
+    assert (counterexample.index, counterexample.read) == (2, 2)
+    assert Literal("c") not in counterexample.answer_set.atoms
 
 
 def test_why_past_the_last_answer_set_is_a_fault_naming_how_many_there_are() -> None:

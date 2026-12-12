@@ -234,13 +234,15 @@ class Paid:
 
 @dataclass(frozen=True, slots=True)
 class Outranked:
-    """The literals hold in some answer set, but the objective ranks each one below the optimum.
+    """What holds in some answer set, but the objective ranks below the optimum.
 
-    `assuming` is the best cost with the literals, `optimum` the cost without them; `priority` is
-    the first priority, of `priorities` (highest first), at which they differ. `senses` says, for
-    each of them, which way its level optimizes; the costs are clingo's minimized sums whatever
-    the sense. `optimum_only` and `assuming_only` are the weak-constraint instances each pays and
-    the other does not, and `explanation` says why the literals are absent from the optimum.
+    The literals hold in it, and the `lacking` ones do not. `assuming` is the best cost with them
+    so, `optimum` the cost without; `priority` is the first priority, of `priorities` (highest
+    first), at which they differ. `senses` says, for each of
+    them, which way its level optimizes; the costs are clingo's minimized sums whatever the sense.
+    `optimum_only` and `assuming_only` are the weak-constraint instances each pays and the other
+    does not, and `explanation` says why the optimum is not so: why it lacks the literals, and
+    holds the `lacking` ones.
     """
 
     literals: Atoms
@@ -252,6 +254,7 @@ class Outranked:
     optimum_only: tuple[Paid, ...]
     assuming_only: tuple[Paid, ...]
     explanation: Explanation
+    lacking: Atoms = frozenset()
 
     def sense_at(self, priority: int) -> Sense:
         """Say which way the level at `priority` optimizes; one the objective lacks is minimized."""

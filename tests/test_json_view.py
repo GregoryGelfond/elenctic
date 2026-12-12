@@ -15,13 +15,13 @@ import elenctic
 from elenctic.about import package
 from elenctic.check import check
 from elenctic.contract import Census, Entails
-from elenctic.determination import AnswerSet, Incumbent, Truncation, WorldView
+from elenctic.determination import AnswerSet, Incumbent, Range, Truncation, WorldView
 from elenctic.inquiry import AskExit, WhyExit, ask, why
 from elenctic.json_view import SCHEMA, encode, inquiry_json, kind_of, schema_document, to_json
 from elenctic.literals import Literal
 from elenctic.patterns import Pattern
 from elenctic.program import Program
-from elenctic.query import All
+from elenctic.query import All, Not
 from elenctic.report import Entry, Exit, Run
 from elenctic.session import evidenced
 from elenctic.spans import Position
@@ -324,6 +324,48 @@ def test_an_answer_is_written_with_the_answer_sets_that_give_it() -> None:
     _keys_follow_schema(bound)
     explained = why(program, Literal("a"), index=3)
     _keys_follow_schema(json.loads(inquiry_json("why", explained, WhyExit.of(explained))))
+
+
+def _why_over_the_optima(asked: Literal | Not) -> dict[str, typing.Any]:
+    program = Program("1 { a; b } 1. #minimize { 1 : a; 2 : b }.", "t.lp")
+    found = why(program, asked, index=1, over=Range.OPTIMAL)
+    document: dict[str, typing.Any] = json.loads(inquiry_json("why", found, WhyExit.of(found)))
+    _keys_follow_schema(document)
+    assert document["exit_code"] == WhyExit.EXPLAINED
+    written: dict[str, typing.Any] = document["why"]
+    assert written["kind"] == "outranked"
+    return written
+
+
+def test_an_atom_the_optimum_lacks_is_written_as_outranked_wanting_it() -> None:
+    written = _why_over_the_optima(Literal("b"))
+    assert (written["literals"], written["lacking"]) == (["b"], [])
+    assert (written["optimum"], written["assuming"]) == ([1], [2])
+    assert written["explanation"]["counterexample"]["index"] == 1
+
+
+def test_a_negation_the_optimum_falsifies_is_written_as_outranked_lacking_the_atom() -> None:
+    written = _why_over_the_optima(Not(Literal("a")))
+    assert (written["literals"], written["lacking"]) == ([], ["a"])
+    assert written["explanation"]["roots"] == ["1/a"]
+
+
+def test_a_warrant_over_the_optima_writes_its_ranking_as_outranked_or_null() -> None:
+    program = Program("1 { a; b } 1. #minimize { 1 : a; 2 : b }.", "t.lp")
+    kinds: list[object] = []
+    for asked in (Literal("b"), Literal("a")):
+        found = why(program, asked, over=Range.OPTIMAL)
+        document = json.loads(inquiry_json("why", found, WhyExit.of(found)))
+        _keys_follow_schema(document)
+        ranked = document["why"]["outranked"]
+        kinds.append(None if ranked is None else ranked["kind"])
+    assert kinds == ["outranked", None]
+
+
+def test_the_schema_requires_the_atoms_an_outranked_ranking_lacks_as_a_list() -> None:
+    defs = json.loads(render())["$defs"]
+    assert defs["outranked"]["properties"]["lacking"]["type"] == "array"
+    assert "lacking" in defs["outranked"]["required"]
 
 
 def _outranked(text: str) -> dict[str, typing.Any]:

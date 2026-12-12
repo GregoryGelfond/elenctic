@@ -20,6 +20,9 @@
           "$ref": "#/$defs/explanation"
         },
         {
+          "$ref": "#/$defs/outranked"
+        },
+        {
           "$ref": "#/$defs/warrant"
         },
         {
@@ -1348,7 +1351,8 @@
         "priority",
         "optimum_only",
         "assuming_only",
-        "explanation"
+        "explanation",
+        "lacking"
       ],
       "properties": {
         "kind": {
@@ -1406,6 +1410,12 @@
         },
         "explanation": {
           "$ref": "#/$defs/explanation"
+        },
+        "lacking": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false
@@ -1831,7 +1841,8 @@
         "unreached",
         "over",
         "read",
-        "mode"
+        "mode",
+        "outranked"
       ],
       "properties": {
         "kind": {
@@ -1927,6 +1938,16 @@
           "items": {
             "$ref": "#/$defs/diagnostic"
           }
+        },
+        "outranked": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/outranked"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false

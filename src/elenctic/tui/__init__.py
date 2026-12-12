@@ -8,13 +8,13 @@ from collections.abc import Callable
 from itertools import count
 
 from elenctic.determination import Range
-from elenctic.explanation import Explanation
+from elenctic.explanation import Explanation, Outranked
 from elenctic.legend import ASK, WHY, Question, tally, titled
 from elenctic.literals import Literal
 from elenctic.patterns import Pattern
 from elenctic.presentation import Style
 from elenctic.program import Fault
-from elenctic.query import All, Warrant
+from elenctic.query import All, Not, Warrant
 from elenctic.report import Entry, Internal, Run
 from elenctic.search import Limit
 from elenctic.tui import outline
@@ -25,8 +25,10 @@ from elenctic.verdicts import Finding
 type Depth = int | Limit
 type Evidenced = Callable[[Entry, Finding, Depth], Finding | Fault | Internal]
 """Find a failed claim's evidence at a depth, or say why it cannot be found."""
-type Explained = Callable[[Depth], Explanation | outline.Unfound | Fault | Internal]
-"""Explain an atom at a depth, or say why there is nothing to explain."""
+type Found = Explanation | Outranked | outline.Unfound
+"""What `why` finds for an atom: its explanation, how an objective outranks it, or why neither."""
+type Explained = Callable[[Depth], Found | Fault | Internal]
+"""Find why an atom holds, or not, at a depth, or say why there is nothing to explain."""
 
 
 def _refused(
@@ -85,7 +87,7 @@ def run_view(  # noqa: PLR0913
 def why_view(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | outline.Unfound,
+    result: Found,
     style: Style,
     *,
     over: Range,
@@ -102,9 +104,9 @@ def why_view(  # noqa: PLR0913
         again = explained(depth)
         if isinstance(again, Fault | Internal):
             return _refused(diagnosed, again, text, source)
-        return outline.explaining(again, glyphs, own=source, over=over)
+        return outline.explaining(again, glyphs, lines_of, own=source, over=over)
 
-    rows = outline.why(asked, result, glyphs, own=source, over=over)
+    rows = outline.why(asked, result, glyphs, lines_of, own=source, over=over)
     return View(titled(WHY, source), (), rows, lines_of, max_depth, found)
 
 
@@ -117,7 +119,7 @@ def ask_view(  # noqa: PLR0913
     over: Range,
     lines_of: Lines,
     diagnosed: Diagnosed,
-    why_of: Callable[[Literal, int, Depth], Explanation | outline.Unfound | Fault | Internal],
+    why_of: Callable[[Literal | Not, int, Depth], Found | Fault | Internal],
     max_depth: Depth,
     text: str | None,
     unknown: bool = False,
@@ -146,7 +148,7 @@ def ask_view(  # noqa: PLR0913
             text=text,
         )
 
-    rows = outline.ask(question, query, result, style.glyphs, unknown=unknown)
+    rows = outline.ask(question, query, result, style.glyphs, lines_of, unknown=unknown)
     command = WHY if isinstance(result, Warrant) else ASK
     return View(
         titled(command, source), (), rows, lines_of, max_depth, lambda _b, _d: [], why, steps=False

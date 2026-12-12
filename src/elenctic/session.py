@@ -241,14 +241,19 @@ class Session(Grounded):
         literals: Atoms,
         scenario: Scenario = frozenset(),
         *,
+        lacking: Atoms = frozenset(),
+        against: Counterexample | None = None,
         max_depth: int | Limit = Limit.UNBOUNDED,
     ) -> Outranked | Ended | None:
-        """Say how the objective ranks the literals below the optimum, under `scenario`.
+        """Say how the objective ranks the literals, and lacking the others, below the optimum.
 
-        `None` when no answer set holds them all, or when the best that does is optimal. The
-        optimum's lack of them is explained `max_depth` absences deep.
+        `None` when no answer set is so under `scenario`, or when the best that is, is optimal.
+        The optimum `against`, else the first, is explained `max_depth` absences deep: why it lacks
+        the literals, and why it holds the `lacking` ones.
         """
-        optima = self._optima(literals, scenario)
+        assumed = scenario | {Assumption(literal) for literal in literals}
+        assumed |= {Assumption(literal, holds=False) for literal in lacking}
+        optima = self._optima(scenario, assumed)
         if not isinstance(optima, tuple):
             return optima
         optimum, assuming = optima
@@ -259,11 +264,14 @@ class Session(Grounded):
             for at, (a, b) in enumerate(zip(optimum.cost, assuming.cost, strict=True))
             if a != b
         )
-        first, other = optimum.answer_sets.first, assuming.answer_sets.first
+        counterexample = against or Counterexample(optimum.answer_sets.first, 1, None)
+        first, other = counterexample.answer_set, assuming.answer_sets.first
         paid_first = self._instances.paid(self._atoms(first))
         paid_other = self._instances.paid(self._atoms(other))
-        counterexample = Counterexample(first, 1, None)
-        absent = [literal for literal in sorted(literals) if literal not in first.atoms]
+        unmet = [
+            *(literal for literal in sorted(literals) if literal not in first.atoms),
+            *(literal for literal in sorted(lacking) if literal in first.atoms),
+        ]
         return Outranked(
             literals,
             self.priorities,
@@ -273,7 +281,8 @@ class Session(Grounded):
             priority,
             _paid(unmatched(paid_first, paid_other)),
             _paid(unmatched(paid_other, paid_first)),
-            self.explain(absent, counterexample, max_depth=max_depth),
+            self.explain(unmet, counterexample, max_depth=max_depth),
+            lacking,
         )
 
     def _senses(self) -> tuple[Sense, ...]:
@@ -283,10 +292,9 @@ class Session(Grounded):
         return tuple(sense.get(priority, Sense.MINIMIZE) for priority in self.priorities)
 
     def _optima(
-        self, literals: Atoms, scenario: Scenario
+        self, scenario: Scenario, assumed: Scenario
     ) -> tuple[Optimum, Optimum] | Ended | None:
-        """Find the optimum under `scenario`, then the best answer set that holds `literals` too."""
-        assumed = scenario | {Assumption(literal) for literal in literals}
+        """Find the optimum under `scenario`, then the best answer set under `assumed` too."""
         optima: list[Optimum] = []
         for assumptions in (scenario, assumed):
             match self._optimize(assumptions):
@@ -468,9 +476,31 @@ class Session(Grounded):
             refutation = overturned
         witnesses, past = witnessed(answer, taken, unreached)
         over, read, mode = answered.over, answered.read, answered.mode
+        ranked = self._ranked(query, answer, over, scenario, max_depth)
+        if isinstance(ranked, Ended):
+            return ranked
         derivations = self._derivations(query, witnesses, read, max_depth)
         named = tuple(each.at() for each in witnesses)
-        return Warrant(query, answer, named, derivations, refutation, past, over, read, mode)
+        return Warrant(
+            query, answer, named, derivations, refutation, past, over, read, mode, outranked=ranked
+        )
+
+    def _ranked(
+        self,
+        query: Query,
+        answer: Answer,
+        over: Range,
+        scenario: Scenario,
+        max_depth: int | Limit,
+    ) -> Outranked | Ended | None:
+        """Rank a query of one literal, or its negation, that the optima do not all give."""
+        given = giving(query)
+        if over is not Range.OPTIMAL or answer is Answer.YES or given is None:
+            return None
+        wanted = given[Truth.TRUE]
+        held = frozenset(each.literal for each in wanted if each.holds)
+        lacking = frozenset(each.literal for each in wanted if not each.holds)
+        return self.outrank(held, scenario, lacking=lacking, max_depth=max_depth)
 
     def _derivations(
         self, query: Query, witnesses: tuple[Taken, ...], read: int | None, max_depth: int | Limit

@@ -94,7 +94,7 @@ unless `--format` says otherwise.
 variables, `{ p(X), not q(X) }`; braces and a final full stop optional), over every answer set of
 the program at `PATH`. `elenctic why PATH QUERY` shows what warrants the answer `ask` gives it, or
 one binding's; with `--answer-set K` it explains instead why `QUERY`, one ground literal, holds, or
-not, in the K-th answer set, a leading `not` dropped, since the answer set says which. Each takes `--format`, `--short`, `--json`, `--root`,
+not, in the K-th answer set; its leading `not` only says, `--over optimal`, what an optimum that does not hold is ranked against (below). Each takes `--format`, `--short`, `--json`, `--root`,
 `--with`, `--allow-python`, `--max-seconds` and `--max-answer-sets` as `test` does, a refused root or `--with` file
 stopping it before it runs, and opens the interactive view as `explain` does; a `PATH` that is a
 directory is a usage error. Each reads the program with the solver its `% @elenctic solver` names,
@@ -205,6 +205,13 @@ read: all 4 optimal answer sets`. One answer set that witnesses an `unknown` bot
 note: one answer set shows both: nothing derives zz or -zz in it`. A binding a brave search did
 not reach before it was cut shows what ended it.
 
+`why --over optimal` of a literal, or of `not` and a literal, that the optimum lacks, or falsifies,
+and that a worse answer set gives, shows an outranked result in place of the explanation, over the
+K-th optimal answer set with `--answer-set K`: the objective ranks it below the optimum, unless
+another optimum gives it too. Without `--answer-set`, a query of one literal, or of `not` and a
+literal, that the optima do not all give has the same ranking, without its explanation, after its
+witnesses, which already explain it.
+
 An outranked result first shows the costs with and without the claim's literals, by priority, and
 the weak-constraint instances paid differently, each at its place in the source with what it adds
 to the claim's cost beyond the optimum's. A priority that only `#maximize` writes shows its costs
@@ -307,7 +314,7 @@ values are fixed. `elenctic test`, `elenctic explain` (and the refusal of a rese
 
 | Name | Value | Meaning |
 |---|---|---|
-| `EXPLAINED` / `ANSWERED` | 0 | the atom was explained / the query was answered |
+| `EXPLAINED` / `ANSWERED` | 0 | the atom was explained, or outranked, or the answer warranted / the query was answered |
 | `ENDED` | 1 | the search ended before it reached the answer set, or read them all |
 | `FAULT` | 2 | the program or an argument was refused, there is no answer set `K`, or none at all (the refutation is shown) |
 | `INTERNAL_ERROR` | 3 | elenctic itself failed; one line on stderr |
@@ -405,10 +412,10 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | What does a query come to over the answer sets? | `Session.answer(query, scenario, over=range)` | an `Answered`, the `Refutation` when there are none, or `Ended` |
 | What shows an answer `Session.answer` gave, or one binding's? | `Session.warrant(answered, values, scenario, max_depth=…)` | a `Warrant`: its witnesses, each with its derivation, and for an answer that needs every answer set, over all of them, the `Refutation` of the program kept to those that would overturn it; or `Ended` |
 | Why does an atom hold, or not, in an answer set? | `session(program).explain(literals, counterexample)` | an `Explanation` |
-| Why does an atom hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, the `Refutation`, `Ended`, or a `Fault` |
+| Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), the `Refutation`, `Ended`, or a `Fault` |
 | What warrants the answer a query comes to, or one binding's? | `why(program, query, values=…, mode=…, max_depth=…)` | a `Warrant`, the `Refutation`, `Ended`, or a `Fault` |
 | What does a query come to over a program's answer sets? | `ask(program, query, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
-| How does the objective rank some literals? | `Session.outrank(literals, scenario)` | `Outranked`, `Ended`, or `None` |
+| How does the objective rank some literals, and the absence of others? | `Session.outrank(literals, scenario, lacking=…, against=…)` | `Outranked`, `Ended`, or `None` |
 | Do two patterns have a common instance? | `mgu(first, second)` | a `Unifier`, or `None` |
 | The same, their variables shared by name? | `unify(first, second)` | a `Substitution`, or `None` |
 
@@ -521,7 +528,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `bindings` | the `Bindings` of a `Pattern` or a conjunction with variables over a `WorldView`: its default `answers` grouped by answer |
 | `Bound` | one instance of a query's variables: its `values`, its `answer`, and what it is `taken` to be in each answer set, a `TakenAt` |
 | `stream` | the bindings of an `Answered` as `ask` writes them, one per `next()`: `yes`, then `no` by default, `unknown` too with `unknown=True`; a ground query yields its one answer with no values |
-| `Warrant` | what shows a ground `query`'s `answer`, or a binding's instance's: the answer sets that are its `witnesses`, each a `TakenAt`, the `derivations` explaining in each, in turn, what the instance's truth there rests on, which hold its answer set (`taken()` gives each witness as a `Taken`), and the `refutation` that no answer set overturns it, when the answer needs every one; the answers a cut search left `unreached`, and the `over`, `read` and `mode` it was answered with, and its `lints`, as an `Answered` has them |
+| `Warrant` | what shows a ground `query`'s `answer`, or a binding's instance's: the answer sets that are its `witnesses`, each a `TakenAt`, the `derivations` explaining in each, in turn, what the instance's truth there rests on, which hold its answer set (`taken()` gives each witness as a `Taken`), and the `refutation` that no answer set overturns it, when the answer needs every one; the answers a cut search left `unreached`, and the `over`, `read` and `mode` it was answered with, its `lints`, as an `Answered` has them, and, over the optima, the `outranked` ranking of a one-literal query they do not all give |
 | `WorldView` | the answer sets of a program, all of them: only an exhausted search yields one |
 | `world_view` | close a consistent search over answer sets into its `WorldView`, or give the `Truncation` that left it open |
 | `optimal_view` | close a proven optimum into the `WorldView` of its optimal answer sets, or give the `Truncation` that left it open |
@@ -533,7 +540,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `check` | check the contract written in a program: a `Report`, or `None` if it carries none |
 | `why` | warrant the answer a query comes to, or, given an `index`, explain an atom in one answer set of a program, opened as `check` opens it |
 | `ask` | answer a query over the answer sets of a program, opened as `check` opens it |
-| `Why` | what `why` comes to: `Explanation \| Warrant \| Refutation \| Ended \| Fault` |
+| `Why` | what `why` comes to: `Explanation \| Outranked \| Warrant \| Refutation \| Ended \| Fault` |
 | `Ask` | what `ask` comes to: `Answered \| Refutation \| Ended \| Fault` |
 | `WhyExit` | the status `why` exits with, named by `WhyExit.of(result)`; an `Internal` failure is 3 |
 | `AskExit` | the status `ask` exits with, named by `AskExit.of(result)`; an `Internal` failure is 3 |
@@ -585,7 +592,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Unexplained` | a construct no reason covers yet; its `rule`, if any |
 | `Rule` | a statement of the source: its index, `span` and `text` |
 | `Minimality` | what an explanation promises: `NONE`, sound support that may not be minimal |
-| `Outranked` | literals some answer set holds and the objective ranks below the optimum: the costs by `priorities`, the first `priority` that differs, the `senses` of the priorities, the instances paid only by each side, and the `explanation` of their absence from the optimum |
+| `Outranked` | literals some answer set holds, and `lacking` atoms it does not, and the objective ranks below the optimum: the costs by `priorities`, the first `priority` that differs, the `senses` of the priorities, the instances paid only by each side, and the `explanation` of why the optimum is not so |
 | `Paid` | a weak-constraint instance an answer set pays: its `rule`, `weight` (clingo's, so negated for a `#maximize`), `priority`, `terms`, `substitution` and whether it was `maximized` |
 | `Sense` | how a priority optimizes: `MINIMIZE`, `MAXIMIZE` (every statement there is a `#maximize`) or `MIXED` |
 
