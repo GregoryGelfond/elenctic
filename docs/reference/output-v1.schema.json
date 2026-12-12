@@ -1342,6 +1342,7 @@
         "kind",
         "literals",
         "priorities",
+        "senses",
         "optimum",
         "assuming",
         "priority",
@@ -1363,6 +1364,17 @@
           "type": "array",
           "items": {
             "type": "integer"
+          }
+        },
+        "senses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "minimize",
+              "maximize",
+              "mixed"
+            ]
           }
         },
         "optimum": {
@@ -1406,7 +1418,8 @@
         "weight",
         "priority",
         "terms",
-        "substitution"
+        "substitution",
+        "maximized"
       ],
       "properties": {
         "kind": {
@@ -1429,6 +1442,9 @@
         },
         "substitution": {
           "type": "string"
+        },
+        "maximized": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

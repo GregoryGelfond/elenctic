@@ -158,10 +158,12 @@ class Instance:
 
 @dataclass(frozen=True, slots=True)
 class Weak:
-    """A weak constraint, or one element of a `#minimize`: where it is and its variables."""
+    """A weak constraint, or an element of a `#minimize` or `#maximize`: its place and variables."""
 
     rule: Rule
     variables: tuple[str, ...]
+    maximized: bool
+    """Whether it was written as a `#maximize` element, which clingo reads as a negated weight."""
 
 
 _ELEMENTS: Final = frozenset(

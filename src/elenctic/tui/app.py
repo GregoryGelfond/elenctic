@@ -588,8 +588,8 @@ class Viewing(Screen[None]):
         """Quote each weak constraint a ranking row is about, as the text view quotes it."""
         return tuple(
             phrase
-            for payment, more in ranked.payments
-            for phrase in paying(payment, self.view.lines_of(payment.rule.span), more=more)
+            for charge in ranked.charges
+            for phrase in paying(charge, self.view.lines_of(charge.payment.rule.span))
         )
 
     def on_tree_node_expanded(self, event: Tree.NodeExpanded[Row]) -> None:

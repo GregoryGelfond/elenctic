@@ -27,7 +27,7 @@ from elenctic.session import evidenced
 from elenctic.spans import Position
 from elenctic.terms import Variable
 from elenctic.verdicts import Ended, Report
-from runs import FAILING, PROGRAM_WITH_ESCAPE_CODES, entry
+from runs import FAILING, MAXIMIZED, MIXED, PROGRAM_WITH_ESCAPE_CODES, entry
 
 
 def test_json_is_derived_from_the_result_types() -> None:
@@ -162,7 +162,10 @@ def test_the_schema_is_published_under_the_tag_of_the_packages_version() -> None
 
 
 def _explained(name: str) -> Run:
-    program = Program.read(Path(__file__).parent.parent / "docs" / "examples" / name)
+    return _evidenced(Program.read(Path(__file__).parent.parent / "docs" / "examples" / name))
+
+
+def _evidenced(program: Program) -> Run:
     report = check(program)
     assert isinstance(report, Report)
     found = evidenced(report, program, max_depth=3)
@@ -321,3 +324,39 @@ def test_an_answer_is_written_with_the_answer_sets_that_give_it() -> None:
     _keys_follow_schema(bound)
     explained = why(program, Literal("a"), index=3)
     _keys_follow_schema(json.loads(inquiry_json("why", explained, WhyExit.of(explained))))
+
+
+def _outranked(text: str) -> dict[str, typing.Any]:
+    document = json.loads(to_json(_evidenced(Program(text, "t.lp"))))
+    (only,) = document["run"]["entries"]
+    evidence: dict[str, typing.Any] = only["result"]["findings"][1]["evidence"]
+    assert evidence["kind"] == "outranked"
+    return evidence
+
+
+def test_a_maximized_level_keeps_clingos_costs_and_weights_in_json() -> None:
+    evidence = _outranked(MAXIMIZED)
+    assert (evidence["optimum"], evidence["assuming"]) == ([-3], [-2])
+    assert evidence["senses"] == ["maximize"]
+    (gained,) = evidence["assuming_only"]
+    (given_up,) = evidence["optimum_only"]
+    assert (gained["weight"], gained["maximized"]) == (-2, True)
+    assert (given_up["weight"], given_up["maximized"]) == (-3, True)
+
+
+def test_a_level_of_both_senses_is_mixed_in_json() -> None:
+    evidence = _outranked(MIXED)
+    assert evidence["senses"] == ["mixed"]
+    (paid,) = evidence["assuming_only"]
+    assert (paid["weight"], paid["maximized"]) == (1, False)
+
+
+def test_the_schema_requires_the_sense_of_each_level_and_whether_a_weight_was_maximized() -> None:
+    defs = json.loads(render())["$defs"]
+    assert "senses" in defs["outranked"]["required"]
+    assert "maximized" in defs["paid"]["required"]
+    assert defs["outranked"]["properties"]["senses"]["items"]["enum"] == [
+        "minimize",
+        "maximize",
+        "mixed",
+    ]

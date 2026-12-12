@@ -206,8 +206,12 @@ note: one answer set shows both: nothing derives zz or -zz in it`. A binding a b
 not reach before it was cut shows what ended it.
 
 An outranked result first shows the costs with and without the claim's literals, by priority, and
-the weak-constraint instances paid differently, each at its place in the source. A refuted `@expect
-sat` shows its refutation. A search cut short shows what ended it. The block ends with
+the weak-constraint instances paid differently, each at its place in the source with what it adds
+to the claim's cost beyond the optimum's. A priority that only `#maximize` writes shows its costs
+and those additions as gains, in the sign the program writes; a priority that both `#maximize` and
+`#minimize` (or `:~`) write shows clingo's minimized sums, and says so. Weak constraints that
+share a priority, weight and terms count once, as clingo counts them, and are quoted where the
+first is written. A refuted `@expect sat` shows its refutation. A search cut short shows what ended it. The block ends with
 `= note: support is sound, not minimal`. With `--icons` each line starts with a Nerd Font 3.5.1
 glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen, not chosen),
 `fa-ban` (absent, blocked), `md-sigma` (aggregate), `fa-calculator` (theory atom),
@@ -355,7 +359,8 @@ an integer its value.
 ### Costs
 
 A cost is the minimized sum per priority level, as clingo reports it. A `#maximize` level is
-negated: `@cost { -5 }` claims that the optimum of a `#maximize` is 5.
+negated: `@cost { -5 }` claims that the optimum of a `#maximize` is 5. The `--json` costs and
+weights are clingo's too; only the text and the TUI show a `#maximize` level as it was written.
 
 ### Preconditions
 
@@ -580,8 +585,9 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Unexplained` | a construct no reason covers yet; its `rule`, if any |
 | `Rule` | a statement of the source: its index, `span` and `text` |
 | `Minimality` | what an explanation promises: `NONE`, sound support that may not be minimal |
-| `Outranked` | literals some answer set holds and the objective ranks below the optimum: the costs by `priorities`, the first `priority` that differs, the instances paid only by each side, and the `explanation` of their absence from the optimum |
-| `Paid` | a weak-constraint instance an answer set pays: its `rule`, `weight`, `priority`, `terms` and `substitution` |
+| `Outranked` | literals some answer set holds and the objective ranks below the optimum: the costs by `priorities`, the first `priority` that differs, the `senses` of the priorities, the instances paid only by each side, and the `explanation` of their absence from the optimum |
+| `Paid` | a weak-constraint instance an answer set pays: its `rule`, `weight` (clingo's, so negated for a `#maximize`), `priority`, `terms`, `substitution` and whether it was `maximized` |
+| `Sense` | how a priority optimizes: `MINIMIZE`, `MAXIMIZE` (every statement there is a `#maximize`) or `MIXED` |
 
 ### Sources
 

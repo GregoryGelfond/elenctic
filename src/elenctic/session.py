@@ -34,9 +34,16 @@ from elenctic.determination import (
     Truncation,
 )
 from elenctic.engine import Controlled, controlled, parsed, possible_atoms, sources
-from elenctic.explanation import Counterexample, Evidence, Explanation, Outranked, Paid
+from elenctic.explanation import (
+    Counterexample,
+    Evidence,
+    Explanation,
+    Outranked,
+    Paid,
+    Sense,
+)
 from elenctic.grounded import Grounded
-from elenctic.instances import Instances, Payment, instances
+from elenctic.instances import Instances, Payment, instances, unmatched
 from elenctic.literals import Assumption, Atoms, Literal, Scenario, Symbol, is_function
 from elenctic.program import Fault, Program
 from elenctic.query import (
@@ -260,13 +267,20 @@ class Session(Grounded):
         return Outranked(
             literals,
             self.priorities,
+            self._senses(),
             optimum.cost,
             assuming.cost,
             priority,
-            _paid(paid_first - paid_other),
-            _paid(paid_other - paid_first),
+            _paid(unmatched(paid_first, paid_other)),
+            _paid(unmatched(paid_other, paid_first)),
             self.explain(absent, counterexample, max_depth=max_depth),
         )
+
+    def _senses(self) -> tuple[Sense, ...]:
+        """Say which way each level of the objective optimizes, highest priority first."""
+        possible = self._control.symbolic_atoms.by_signature(self._instances.reading.paid, 5)
+        sense = self._instances.senses(atom.symbol for atom in possible)
+        return tuple(sense.get(priority, Sense.MINIMIZE) for priority in self.priorities)
 
     def _optima(
         self, literals: Atoms, scenario: Scenario
@@ -651,7 +665,7 @@ def _apart(program: Program, solver: Solver, rules: str, *, allow_python: bool) 
             return Grounded(found.control, found.facts, found.theory)
 
 
-def _paid(payments: frozenset[Payment]) -> tuple[Paid, ...]:
+def _paid(payments: Iterable[Payment]) -> tuple[Paid, ...]:
     return tuple(
         Paid(
             p.weak.rule,
@@ -659,8 +673,9 @@ def _paid(payments: frozenset[Payment]) -> tuple[Paid, ...]:
             p.priority,
             p.terms,
             Substitution({Variable(n): v for n, v in zip(p.weak.variables, p.values, strict=True)}),
+            p.weak.maximized,
         )
-        for p in sorted(payments, key=lambda p: (-p.priority, p.weak.rule.statement, str(p.values)))
+        for p in payments
     )
 
 

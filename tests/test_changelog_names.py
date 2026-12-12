@@ -1,4 +1,4 @@
-"""Every name the library exports beyond 1.0.0's is named where 1.1.0's changes are."""
+"""Every name the library exports beyond 1.0.0's is named where the changes since 1.0.0 are."""
 
 import re
 from pathlib import Path
@@ -102,14 +102,14 @@ EXPORTED_BY_1_0 = frozenset(
 CHANGELOG = Path(__file__).parent.parent / "CHANGELOG.md"
 
 
-def _section(version: str) -> str:
+def _changes_since_1_0() -> str:
+    """Return the changelog from its start to the heading of 1.0.0."""
     text = CHANGELOG.read_text()
-    start = text.index(f"## [{version}]")
-    return text[start : text.index("\n## [", start + 1)]
+    return text[: text.index("\n## [1.0.0]")]
 
 
-def test_each_name_exported_since_1_0_is_in_the_1_1_changes() -> None:
-    section = _section("1.1.0")
+def test_each_name_exported_since_1_0_is_in_the_changes_since() -> None:
+    section = _changes_since_1_0()
     unnamed = [
         name
         for name in sorted(set(elenctic.__all__) - EXPORTED_BY_1_0)
