@@ -342,7 +342,7 @@ def test_an_answer_set_from_elsewhere_is_refused_when_theory_atoms_must_be_read(
 
 
 def test_a_rule_with_a_construct_no_reason_covers_is_unexplained() -> None:
-    opening = opened("q(1). q(2). p :- #min { X: q(X) } = 1.")
+    opening = opened("q(1). q(2). p :- 1 { q(1); q(2) } 2.")
     answer_set = AnswerSet(
         frozenset({Literal("p"), Literal("q", (_n(1),)), Literal("q", (_n(2),))}), frozenset()
     )
@@ -488,7 +488,7 @@ def test_each_anonymous_variable_is_named_apart_from_the_others() -> None:
 
 
 def test_a_negated_literal_no_reason_covers_is_left_out_of_the_relaxation() -> None:
-    by = why("q(1). p :- not #min { X: q(X) } = 1.", [Literal("p")])
+    by = why("q(1). p :- not 1 { q(1) } 1.", [Literal("p")])
     assert by["1/not p"].reason == Unsupported(1)
     assert isinstance(by["1/not p#r2"].reason, Unexplained)
     assert not by["1/not p#r2"].holds
@@ -514,6 +514,13 @@ def test_an_element_counts_where_its_negated_condition_holds() -> None:
     assert isinstance(counted.reason, Aggregate)
     assert counted.reason.value == 2
     assert counted.children == ("1/q(1)", "1/q(2)")
+
+
+def test_a_tuple_two_elements_share_is_counted_once() -> None:
+    by = why("q. r. p :- #sum { 1: q; 1: r } = 1.", [Literal("p")])
+    counted = by["1/1 = #sum { 1: q; 1: r }"].reason
+    assert isinstance(counted, Aggregate)
+    assert counted.value == 1
 
 
 def test_a_sum_leaves_out_the_elements_whose_weight_is_not_a_number() -> None:
@@ -831,7 +838,7 @@ def test_an_aggregate_is_valued_and_compared_as_written(body: str, value: int, g
 
 def test_an_absent_atom_whose_rule_no_reason_covers_is_unexplained() -> None:
     by = why(
-        "{ q(1..2) }. p :- #min { X: q(X) } = 1.",
+        "{ q(1..2) }. p :- 1 { q(1); q(2) } 1.",
         [Literal("p")],
         frozenset({Assumption(q(1), holds=False)}),
     )

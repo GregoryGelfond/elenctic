@@ -87,6 +87,23 @@ class Aggregate:
 
 
 @dataclass(frozen=True, slots=True)
+class Extremum:
+    """A body `#min` or `#max` of an instance of `rule` comes to a term, against its `guard`.
+
+    Its value is the least or greatest weight of the elements it counts, in clingo's order of
+    terms: `#sup` for a `#min` and `#inf` for a `#max` that counts none. The children are as an
+    `Aggregate`'s.
+    """
+
+    rule: Rule
+    substitution: Substitution
+    instance: str
+    atom: str
+    value: Symbol
+    guard: str
+
+
+@dataclass(frozen=True, slots=True)
 class TheoryAtom:
     """A theory atom holds or not under the variables of the assignment it names."""
 
@@ -142,6 +159,7 @@ type Reason = (
     | Chosen
     | NotChosen
     | Aggregate
+    | Extremum
     | TheoryAtom
     | Blocked
     | Unsupported

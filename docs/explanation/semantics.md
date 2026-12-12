@@ -96,7 +96,11 @@ its contrary holds. Which answer set is K-th depends on enumeration order too.
 **Presence is well-founded support; it is sound, not minimal.** An atom that holds gets one ground
 rule instance whose body holds, each of whose positive atoms got its own before it, so the support
 has no cycle. Negative literals and comparisons are listed as the instance's conditions, not
-explained. Another support may be smaller; none is sought. `max_depth` bounds absences only;
+explained. An aggregate is evaluated as clingo evaluates it, over the distinct tuples of the
+elements whose condition holds: `#count` counts them, `#sum` and `#sum+` add the integer weights
+(`#sum+` the positive), and `#min` and `#max` take the least or greatest first term in clingo's
+order of terms (`#inf`, integers, then the other terms, `#sup`), `#sup` and `#inf` when none
+holds. Another support may be smaller; none is sought. `max_depth` bounds absences only;
 a support is shown in full.
 
 **Absence is complete over the candidates.** The candidates for an atom are the ground instances of

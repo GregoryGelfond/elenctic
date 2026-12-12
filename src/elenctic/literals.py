@@ -3,22 +3,24 @@
 from dataclasses import dataclass
 from typing import NamedTuple, override
 
-from clingo import Function, Number, Symbol, SymbolType, parse_term
+from clingo import Function, Infimum, Number, Supremum, Symbol, SymbolType, parse_term
 
 from elenctic.arithmetic import evaluable
 
-# `Function`, `Number` and `Symbol` are re-exported, with `integer` and `is_function` to read a
-# symbol: a module that does not parse, ground or solve meets clingo's terms only here. Those that
-# do and use them, clauses, engine, instances, normalize, search and tree, import them from
-# clingo.
+# `Function`, `Infimum`, `Number`, `Supremum` and `Symbol` are re-exported, with `integer` and
+# `is_function` to read a symbol: a module that does not parse, ground or solve meets clingo's
+# terms only here. Those that do and use them, clauses, engine, instances, normalize, search and
+# tree, import them from clingo.
 __all__ = [
     "Assumption",
     "Atoms",
     "Function",
+    "Infimum",
     "Literal",
     "Number",
     "Scenario",
     "Signature",
+    "Supremum",
     "Symbol",
     "integer",
     "is_function",

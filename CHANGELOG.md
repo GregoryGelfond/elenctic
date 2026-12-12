@@ -17,6 +17,11 @@ All notable changes are recorded here. The format follows
 - `Sense`, `Outranked.senses` and `Paid.maximized`: which way each priority optimizes, and
   whether a weak constraint was written as a `#maximize`. In `--json` they are `senses` and
   `maximized`; weights and costs there stay clingo's minimized sums.
+- `#min` and `#max` body aggregates are explained as `#count` and `#sum` are, no longer
+  `not explained`: their value is the least or greatest weight in clingo's order of terms, `#sup`
+  and `#inf` when they count nothing, against their guards, with the elements they count and
+  those they could. `Extremum` is that reason, its `value` a term; in `--json` its kind is
+  `extremum`, its `value` a string. In the text and the TUI alike.
 
 ### Changed
 - An outranked result shows a priority that only `#maximize` writes as it was written: its costs
