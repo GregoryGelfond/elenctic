@@ -130,7 +130,7 @@ def test_chain_explains_each_root_by_a_well_founded_support_that_shares_a_node()
     assert isinstance(by["1/reach(a)"].reason, Fact)
     assert [n.handle for n in found.nodes].count("1/reach(c)") == 1
     assert found.complete
-    assert found.minimality is Minimality.NONE
+    assert found.minimality is Minimality.SHORTEST
 
 
 def test_absent_explains_an_absence_by_the_literal_that_blocks_its_one_candidate() -> None:

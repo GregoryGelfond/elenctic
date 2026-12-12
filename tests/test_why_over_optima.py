@@ -251,7 +251,7 @@ def test_why_writes_how_the_objective_outranks_an_atom_the_optimum_lacks(
         "  not b                             no rule fires (1 candidate)\n"
         "  └── 1 <= { b; … } <= 1.           line 1: not chosen (1 of 1..1 chosen)\n"
         "  |\n"
-        "  = note: support is sound, not minimal\n"
+        "  = note: support is sound and of least depth\n"
         "\n"
     )
 
@@ -396,7 +396,7 @@ def test_why_writes_how_the_objective_outranks_the_atom_it_warrants_the_optima_l
         "1 | 1 { a; b } 1. #minimize { 1 : a; 2 : b }.\n"
         "  |                           ^^^^^ -1 at priority 0\n"
         "  |\n"
-        "  = note: support is sound, not minimal\n"
+        "  = note: support is sound and of least depth\n"
         "  = note: one answer set shows both: nothing derives b or -b in it\n"
         "\n"
     )

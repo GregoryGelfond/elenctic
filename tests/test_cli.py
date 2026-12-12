@@ -1403,7 +1403,7 @@ def test_why_explains_an_atom_in_the_first_answer_set(
         "  │   └── edge(a,b)                 fact, line 1\n"
         "  └── edge(b,c)                     fact, line 1\n"
         "  |\n"
-        "  = note: support is sound, not minimal\n"
+        "  = note: support is sound and of least depth\n"
         "\n"
     )
 
@@ -2116,7 +2116,7 @@ def test_why_of_a_query_shows_what_warrants_its_answer_as_ask_names_the_answer_s
         "  |\n"
         "  = refutation: kept to the answer sets where it is not true, the program has no answer"
         " set, and nothing is assumed\n"
-        "  = note: support is sound, not minimal\n"
+        "  = note: support is sound and of least depth\n"
         "\n"
     )
     _, asked = run(capsys, "ask", path, "-c")
@@ -2275,7 +2275,7 @@ def test_why_of_a_query_derives_each_part_in_its_witness_as_deep_as_asked(
         f"          = {path}:1: t(X) :- u(X). {{X=a}}",
         "      ... not u(a)                  not expanded (depth 1); `--max-depth` goes further",
         "  |",
-        "  = note: support is sound, not minimal",
+        "  = note: support is sound and of least depth",
         "  = note: some branches stop at depth 1; `--max-depth` goes further",
         "",
     ]

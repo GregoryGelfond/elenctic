@@ -120,7 +120,7 @@ def test_the_block_names_the_claim_its_place_and_the_counterexample() -> None:
         "  = counterexample: answer set 1: { access(bob,wiki) }",
         "  |",
     ]
-    assert "  = note: support is sound, not minimal" in lines
+    assert "  = note: support is sound and of least depth" in lines
 
 
 def test_spans_add_each_rule_as_written_and_its_substitution() -> None:

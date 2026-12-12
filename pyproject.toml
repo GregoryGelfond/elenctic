@@ -98,6 +98,7 @@ layers = [
     "elenctic.instantiation",
     "elenctic.relaxation",
     "elenctic.clauses",
+    "elenctic.branches",
     "elenctic.explanation | elenctic.unify",
     "elenctic.classes | elenctic.patterns | elenctic.rows | elenctic.search",
     "elenctic.facts | elenctic.normalize | elenctic.relation | elenctic.substitution | elenctic.theory",

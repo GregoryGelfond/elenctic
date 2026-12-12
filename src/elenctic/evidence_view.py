@@ -9,9 +9,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final, cast
 
+from elenctic.branches import Branch, Line, grow
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
-from elenctic.explanation import Explanation, Node, Outranked
+from elenctic.explanation import Explanation, Outranked
 from elenctic.legend import (
     ASK,
     EVIDENCE,
@@ -24,27 +25,24 @@ from elenctic.legend import (
     alone_of,
     answering,
     charges,
-    cited,
+    cites,
     conjoined,
     counterexample,
     cut_short,
+    depict,
     guaranteed,
     heading,
     helped,
-    label,
-    mark,
     overturned,
     paying,
     ranking,
     said,
-    shared,
     shows_why,
     streamed,
     taken,
     unfound,
     unreached,
     warranted,
-    words,
     written,
 )
 from elenctic.paint import Phrase, Role, paint, plain
@@ -99,65 +97,53 @@ class _Pen:
 
 @dataclass(slots=True)
 class _Tree:
-    """The lines of an explanation's tree, drawn from its roots; a shared node is drawn once."""
+    """The lines of an explanation's tree, drawn from its roots."""
 
-    nodes: dict[str, Node]
     pen: _Pen
     spans: bool
     own: str
-    drawn: set[str]
     lines: list[str]
 
-    def draw(self, roots: tuple[str, ...]) -> list[str]:
-        """Draw each root and what lies beneath it.
-
-        The only child of a step that is not a root is drawn at that step's indent, with no
-        branch: a chain of single reasons keeps one indent however long it is.
-        """
-        pending: list[tuple[str, str, str, bool]] = [
-            (root, "", "", True) for root in reversed(roots)
-        ]
+    def draw(self, roots: list[Branch]) -> list[str]:
+        """Draw each branch of the tree and what lies beneath it."""
+        pending = [(branch, "", "") for branch in reversed(roots)]
         while pending:
-            handle, prefix, below, root = pending.pop()
-            node = self.nodes[handle]
-            if handle in self.drawn and node.children:
-                self._line(prefix, Mark.SHARED, *shared(node))
-                continue
-            self.drawn.add(handle)
-            chained = len(node.children) == 1 and not root
-            self._line(prefix, mark(node), label(node), words(node, self.own))
-            self._spans(node, below + ("│   " if node.children and not chained else "    "))
-            pending.extend(_beneath(node, below, chained=chained))
+            branch, prefix, below = pending.pop()
+            kind, head, said = depict(branch.line, self.own)
+            self._line(prefix, kind, head, said)
+            hanging = bool(branch.branches) and not branch.chained
+            self._spans(branch.line, below + ("│   " if hanging else "    "))
+            pending.extend(_beneath(branch, below))
         return self.lines
 
     def _line(self, prefix: str, kind: Mark, head: Phrase, said: Phrase) -> None:
-        """Add a step's line, its words starting at `_WIDTH` if its head is short."""
+        """Add a line, its words starting at `_WIDTH` if its head is short."""
         pen = self.pen
         glyph = pen.glyph(kind)
         gap = " " * max(2, _WIDTH - len(prefix) - len(glyph) - len(legible(plain(head))))
-        self.lines.append(f"  {pen.margin(prefix)}{glyph}{pen.phrase(head)}{gap}{pen.phrase(said)}")
+        words = f"{gap}{pen.phrase(said)}" if said else ""
+        self.lines.append(f"  {pen.margin(prefix)}{glyph}{pen.phrase(head)}{words}")
 
-    def _spans(self, node: Node, guide: str) -> None:
-        """Add the rule a step cites as written, and its substitution, if `spans` asks for it."""
-        named = cited(node.reason)
+    def _spans(self, line: Line, guide: str) -> None:
+        """Add the rule a line cites as written, and its substitution, if `spans` asks for it."""
+        named = cites(line)
         if not self.spans or named is None:
             return
         self.lines.append(f"  {self.pen.margin(guide)}{self.pen.phrase(written(*named))}")
 
 
-def _beneath(node: Node, below: str, *, chained: bool) -> list[tuple[str, str, str, bool]]:
-    """Name the children of a step to draw next, last first, each with its prefix and guide."""
-    if chained:
-        return [(node.children[0], below, below, False)]
-    last = len(node.children) - 1
+def _beneath(branch: Branch, below: str) -> list[tuple[Branch, str, str]]:
+    """Name the branches beneath one to draw next, last first, each with its prefix and guide."""
+    if branch.chained:
+        return [(branch.branches[0], below, below)]
+    last = len(branch.branches) - 1
     return [
         (
-            child,
+            each,
             below + ("└── " if at == last else "├── "),
             below + ("    " if at == last else "│   "),
-            False,
         )
-        for at, child in reversed(list(enumerate(node.children)))
+        for at, each in reversed(list(enumerate(branch.branches)))
     ]
 
 
@@ -186,8 +172,7 @@ def explanation_lines(
 
 def _tree(pen: _Pen, explanation: Explanation, *, spans: bool, own: str) -> list[str]:
     """Draw an explanation's tree from its roots."""
-    nodes = {n.handle: n for n in explanation.nodes}
-    return _Tree(nodes, pen, spans, own, set(), []).draw(explanation.roots)
+    return _Tree(pen, spans, own, []).draw(grow(explanation))
 
 
 def outranked_lines(  # noqa: PLR0913

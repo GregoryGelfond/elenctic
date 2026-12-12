@@ -28,8 +28,17 @@ All notable changes are recorded here. The format follows
   literal needs are explained in turn, as deep as `--max-depth` allows. `Uninstantiated` is
   that reason; in `--json` its kind is `uninstantiated`. A rule whose head grounding cannot
   match is `not explained`. In the text and the TUI alike.
+- An atom that holds by other rule instances too draws each as a line of its own beneath its
+  reasons (`also: p :- b.     line 3`), not expanded, up to five and then `and N more
+  alternatives`: each is a derivation that does not rest on the atom, directly or through a loop.
+  `Node.alternatives` lists them as the reasons they would be (`Support`, unexpanded); in
+  `--json` they are `alternatives`, all of them. In the text and the TUI alike, which draw one tree.
 
 ### Changed
+- An atom that holds rests on its shallowest derivation, no longer on its first written, and the
+  explanation says so: `Minimality.SHORTEST`, noted `support is sound and of least depth` (in
+  `--json`, `"shortest"`). An explanation where a rule elenctic does not read could support an atom
+  stays `Minimality.NONE`, `support is sound, not minimal`.
 - A disjunctive head is no longer explained as a choice: a disjunct that holds is a disjunct, not
   chosen, and one that does not is a disjunct another holds in place of, with how many of its
   disjuncts hold. `Disjunct` is that reason, on either side, marked `fa-code_fork`; in `--json` its

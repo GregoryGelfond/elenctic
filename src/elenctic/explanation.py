@@ -202,15 +202,24 @@ type Reason = (
 )
 
 
+type Support = Fact | Derived | Chosen | Disjunct
+"""A reason an atom holds by: the rule instance that supports it."""
+
+
 @dataclass(frozen=True, slots=True)
 class Node:
-    """An atom, whether it holds in the counterexample, and why; `children` are handles."""
+    """An atom, whether it holds in the counterexample, and why; `children` are handles.
+
+    The `alternatives` of an atom that holds are the other rule instances that support it, each
+    by a well-founded derivation that does not rest on the atom itself; they are not expanded.
+    """
 
     handle: Handle
     atom: str
     holds: bool
     reason: Reason
     children: tuple[Handle, ...] = ()
+    alternatives: tuple[Support, ...] = ()
 
 
 class Minimality(StrEnum):
@@ -218,6 +227,12 @@ class Minimality(StrEnum):
 
     NONE = auto()
     """A sound support: each atom has one reason, and none is shown to be the smallest."""
+    SHORTEST = auto()
+    """A sound support of least depth: no derivation of an atom that holds is shallower.
+
+    The depth of a derivation is the longest chain of positive body atoms beneath it, a fact's being
+    0. Its size is not minimized: another derivation may use fewer rule instances.
+    """
 
 
 @dataclass(frozen=True, slots=True)

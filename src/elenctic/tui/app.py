@@ -21,6 +21,7 @@ from textual.events import Resize
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Input, Static, Tree
 
+from elenctic.branches import Again, Step
 from elenctic.explanation import Handle, Rule
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
@@ -35,7 +36,7 @@ from elenctic.legend import (
     PENDING,
     PRESSED,
     SEARCHING,
-    cited,
+    cites,
     keyed,
     paying,
     quoted,
@@ -45,7 +46,7 @@ from elenctic.paint import Color, Phrase, Piece, Role, plain
 from elenctic.presentation import Style
 from elenctic.search import Limit
 from elenctic.tui.calls import call
-from elenctic.tui.outline import Again, Asking, Block, Lines, Paying, Row, Step
+from elenctic.tui.outline import Asking, Block, Drawn, Lines, Paying, Row
 from elenctic.tui.places import (
     Node,
     found_at,
@@ -96,7 +97,7 @@ def _citing(row: Row | None) -> tuple[Row, tuple[Rule, str]] | None:
         each = pending.pop()
         pending.extend(reversed(each.children))
         about = each.about
-        named = cited(about.node.reason) if isinstance(about, Step) else None
+        named = cites(about.line) if isinstance(about, Drawn) else None
         if named is not None:
             return each, named
     return None
@@ -323,8 +324,8 @@ class Outline(Tree[Row]):
         if node is None:
             return
         about = None if node.data is None else node.data.about
-        if isinstance(about, Again):
-            self.reach(self._first(about.handle, about.block))
+        if isinstance(about, Drawn) and isinstance(about.line, Again):
+            self.reach(self._first(about.line.node.handle, about.block))
         elif isinstance(about, Asking):
             self.why(about)
         else:
@@ -356,9 +357,10 @@ class Outline(Tree[Row]):
                 each
                 for each in self.shown()
                 if each.data is not None
-                and isinstance(each.data.about, Step)
+                and isinstance(each.data.about, Drawn)
                 and each.data.about.block == block
-                and each.data.about.node.handle == handle
+                and isinstance(each.data.about.line, Step)
+                and each.data.about.line.node.handle == handle
             ),
             None,
         )
@@ -392,7 +394,7 @@ class Outline(Tree[Row]):
         """
         node = self.cursor_node
         about = None if node is None or node.data is None else node.data.about
-        if not isinstance(about, Step | Again):
+        if not (isinstance(about, Drawn) and isinstance(about.line, Step | Again)):
             return None
         holder = holding(node, about.block)
         if holder is None or holder.data is None or not stopping(holder):

@@ -8,8 +8,9 @@ from collections.abc import Iterator
 
 from textual.widgets.tree import TreeNode
 
+from elenctic.branches import Again, Step
 from elenctic.explanation import Handle, Unexpanded
-from elenctic.tui.outline import Again, Block, Row, Source, Step
+from elenctic.tui.outline import Block, Drawn, Row, Source
 
 type Node = TreeNode[Row]
 
@@ -33,7 +34,9 @@ def holding(node: Node | None, block: int) -> Node | None:
 def stopping(holder: Node) -> bool:
     """Whether some branch beneath `holder` stops at its depth."""
     return any(
-        isinstance(each.data.about, Step) and isinstance(each.data.about.node.reason, Unexpanded)
+        isinstance(each.data.about, Drawn)
+        and isinstance(each.data.about.line, Step)
+        and isinstance(each.data.about.line.node.reason, Unexpanded)
         for each in walk(holder)
         if each.data is not None
     )
@@ -42,11 +45,11 @@ def stopping(holder: Node) -> bool:
 def handle_of(row: Row | None) -> Handle | None:
     """Name the step a row shows, as its first row or again; `None` for a row of no step."""
     about = None if row is None else row.about
-    if isinstance(about, Step):
-        return about.node.handle
-    if isinstance(about, Again):
-        return about.handle
-    return None
+    match about.line if isinstance(about, Drawn) else None:
+        case Step(node) | Again(node):
+            return node.handle
+        case _:
+            return None
 
 
 def place_of(holder: Node, node: Node) -> tuple[Handle, ...] | None:

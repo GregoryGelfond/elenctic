@@ -215,7 +215,7 @@ def test_evidence_writes_a_substitution_as_a_string_and_handles_as_text() -> Non
     assert evidence["kind"] == "explanation"
     assert evidence["roots"] == ["1/not access(ann,db)"]
     assert (evidence["minimality"], evidence["max_depth"], evidence["complete"]) == (
-        "none",
+        "shortest",
         3,
         True,
     )

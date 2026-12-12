@@ -9,8 +9,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import cast
 
+from elenctic.branches import Line, grow
 from elenctic.determination import Range, Refutation
-from elenctic.explanation import Explanation, Handle, Node, Outranked
+from elenctic.explanation import Explanation, Outranked
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
@@ -30,26 +31,23 @@ from elenctic.legend import (
     conjoined,
     counterexample,
     cut_short,
+    depict,
     faulted,
     guaranteed,
     heading,
     helped,
     judged,
-    label,
-    mark,
     overturned,
     paying,
     ranking,
     reported,
     said,
-    shared,
     shows_why,
     streamed,
     taken,
     unfound,
     unreached,
     warranted,
-    words,
 )
 from elenctic.literals import Literal
 from elenctic.paint import Phrase, Piece, Role
@@ -71,18 +69,10 @@ type Lines = Callable[[Span], Sequence[str] | None]
 
 
 @dataclass(frozen=True, slots=True)
-class Step:
-    """A row that shows a node of an explanation, in the block `block`."""
+class Drawn:
+    """A row that draws a line of an explanation's tree, in the block `block`."""
 
-    node: Node
-    block: int
-
-
-@dataclass(frozen=True, slots=True)
-class Again:
-    """A row that shows a node a second time; its first row is the one named `handle`."""
-
-    handle: Handle
+    line: Line
     block: int
 
 
@@ -118,7 +108,7 @@ class Source:
     failed: bool
 
 
-type About = Step | Again | Block | Asking | Paying | Source
+type About = Drawn | Block | Asking | Paying | Source
 """What a row shows, when the view can act on it."""
 
 
@@ -154,32 +144,20 @@ def _answer_set(phrase: Phrase, glyphs: Glyphs) -> tuple[Phrase, Phrase]:
 
 
 def steps(explanation: Explanation, glyphs: Glyphs, block: int, own: str) -> list[Row]:
-    """Build the rows of an explanation's tree, each root first; a shared node is drawn once.
+    """Build the rows of an explanation's tree, as the text view draws it, each root first.
 
-    The text view's shape: the only child of a step that is not a root follows it at its indent,
-    so a chain of single reasons keeps one indent however long it is.
+    Each row is a line of the tree, which `grow` decides; a chained branch follows
+    its step at its indent, as a row beside it.
     """
-    nodes = {node.handle: node for node in explanation.nodes}
-    drawn: set[Handle] = set()
     top: list[Row] = []
-    pending: list[tuple[Handle, bool, list[Row]]] = [
-        (root, True, top) for root in reversed(explanation.roots)
-    ]
+    pending = [(branch, top) for branch in reversed(grow(explanation))]
     while pending:
-        handle, root, into = pending.pop()
-        node = nodes[handle]
-        if handle in drawn and node.children:
-            head, said_ = shared(node)
-            into.append(Row(_glyph(Mark.SHARED, glyphs), head, said_, about=Again(handle, block)))
-            continue
-        drawn.add(handle)
-        chained = len(node.children) == 1 and not root
-        row = Row(
-            _glyph(mark(node), glyphs), label(node), words(node, own), about=Step(node, block)
-        )
+        branch, into = pending.pop()
+        kind, head, said = depict(branch.line, own)
+        row = Row(_glyph(kind, glyphs), head, said, about=Drawn(branch.line, block))
         into.append(row)
-        beneath = into if chained else row.children
-        pending.extend((child, False, beneath) for child in reversed(node.children))
+        beneath = into if branch.chained else row.children
+        pending.extend((each, beneath) for each in reversed(branch.branches))
     return top
 
 
