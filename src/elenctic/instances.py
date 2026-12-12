@@ -8,6 +8,7 @@ from clingo import Function, Number, Symbol, SymbolType, Tuple_
 
 from elenctic.clauses import Instance, Kind, Weak, tuple_text
 from elenctic.explanation import Sense
+from elenctic.instantiation import Attempts, attempts
 from elenctic.literals import integer, is_function
 from elenctic.relaxation import Reading
 from elenctic.traversal import fold
@@ -54,6 +55,8 @@ class Instances:
     by_head: Mapping[Symbol, tuple[Instance, ...]]
     elements: Mapping[tuple[int, tuple[Symbol, ...], int], tuple[Element, ...]]
     groups: Mapping[tuple[int, tuple[Symbol, ...]], tuple[Instance, ...]]
+    attempts: Attempts
+    """Why no instance of a rule derives an atom that has no candidates."""
 
     def candidates(self, atom: Symbol) -> tuple[Instance, ...]:
         """Return the instances that could derive an atom, in the order their rules are written."""
@@ -169,6 +172,7 @@ def instances(reading: Reading, atoms: Iterable[Symbol]) -> Instances:
     by_head: dict[Symbol, list[Instance]] = {}
     elements: dict[_Key, list[Element]] = {}
     groups: dict[tuple[int, tuple[Symbol, ...]], list[Instance]] = {}
+    possible: list[Symbol] = []
     for atom in atoms:
         match _recorded(reading, atom):
             case Instance() as instance:
@@ -177,12 +181,13 @@ def instances(reading: Reading, atoms: Iterable[Symbol]) -> Instances:
             case (key, element):
                 elements.setdefault(key, []).append(element)
             case None:
-                pass
+                possible.append(atom)
     return Instances(
         reading,
         {head: tuple(sorted(found, key=order)) for head, found in by_head.items()},
         {key: tuple(sorted(found, key=str)) for key, found in elements.items()},
         {key: tuple(sorted(found, key=order)) for key, found in groups.items()},
+        attempts(reading, possible),
     )
 
 

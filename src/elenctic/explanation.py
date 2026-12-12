@@ -146,7 +146,25 @@ class Unsupported:
 
 @dataclass(frozen=True, slots=True)
 class NoRule:
-    """No rule instance can derive the atom, however the program is solved."""
+    """No rule instance can derive the atom, however the program is solved.
+
+    One child for each rule whose head matches the atom, none if no rule's does.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class Uninstantiated:
+    """A rule's head matches the atom, but no instance of it comes about: `literal` never holds.
+
+    `literal` is the first of its body, in the order written, that no binding gets past; it and the
+    rule, as its `instance`, are written under the `substitution` every binding agrees on. The
+    children are the atoms it would need there, none of which any rule instance can derive.
+    """
+
+    rule: Rule
+    substitution: Substitution
+    instance: str
+    literal: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +196,7 @@ type Reason = (
     | Blocked
     | Unsupported
     | NoRule
+    | Uninstantiated
     | Unexpanded
     | Unexplained
 )

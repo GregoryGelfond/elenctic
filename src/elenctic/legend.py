@@ -43,6 +43,7 @@ from elenctic.explanation import (
     TheoryAtom,
     Unexpanded,
     Unexplained,
+    Uninstantiated,
     Unsupported,
 )
 from elenctic.glyphs import Glyph
@@ -268,7 +269,10 @@ def label(node: Node) -> Phrase:
         case Disjunct(instance=instance) if node.holds:
             return (Piece(instance, Role.EMPHASIS),)
         case (
-            Blocked(instance=instance) | NotChosen(instance=instance) | Disjunct(instance=instance)
+            Blocked(instance=instance)
+            | NotChosen(instance=instance)
+            | Disjunct(instance=instance)
+            | Uninstantiated(instance=instance)
         ):
             return (Piece(instance),)
         case Fact():
@@ -320,14 +324,19 @@ def words(node: Node, own: str) -> Phrase:  # noqa: PLR0911
                 Piece(" "),
                 Piece(bound(assignment), Role.ASIDE),
             )
-        case Blocked(rule, _, _, literal):
-            return (
-                Piece(f"{_line(rule.span, own)}:", Role.REFERENCE),
-                Piece(" blocked by "),
-                Piece(literal, Role.ERROR),
-            )
+        case Blocked() | Uninstantiated():
+            return _failing(node.reason, own)
         case _:
             return (_unfounded(node.reason, own),)
+
+
+def _failing(reason: Blocked | Uninstantiated, own: str) -> Phrase:
+    """Word an instance a literal blocks, or a rule no instance of which comes about."""
+    where = Piece(f"{_line(reason.rule.span, own)}:", Role.REFERENCE)
+    literal = Piece(reason.literal, Role.ERROR)
+    if isinstance(reason, Blocked):
+        return (where, Piece(" blocked by "), literal)
+    return (where, Piece(" no instance, "), literal, Piece(" never holds"))
 
 
 def _unforced(reason: Chosen | NotChosen | Disjunct, line: str, *, holds: bool) -> Phrase:
@@ -397,6 +406,7 @@ def cited(reason: Reason) -> tuple[Rule, str] | None:
             | NotChosen(rule, substitution)
             | Disjunct(rule, substitution)
             | Blocked(rule, substitution)
+            | Uninstantiated(rule, substitution)
             | Aggregate(rule, substitution)
             | Extremum(rule, substitution)
         ):

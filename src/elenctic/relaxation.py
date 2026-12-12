@@ -67,6 +67,8 @@ class Reading:
     """The relaxed program and the rules that record each instance, as text."""
     solving: list[str] = field(default_factory=list[str])
     """The rules added to the program itself: the weak-constraint instances each answer set pays."""
+    definitions: list[str] = field(default_factory=list[str])
+    """The program's `#const` definitions, as text."""
     pieces: int = 0
 
     @property
@@ -144,6 +146,8 @@ def read(statements: Sequence[AST], source: Source) -> Reading:
                 _read_weak(reading, minimized[index], statement)
             case kind if kind in _KEPT:
                 reading.relaxation.append(str(statement))
+                if kind is ASTType.Definition:
+                    reading.definitions.append(str(statement))
             case _:
                 pass
     return reading

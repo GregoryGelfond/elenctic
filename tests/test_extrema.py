@@ -59,7 +59,8 @@ def test_an_extremum_comes_to_clingo_s_value_and_holds_as_clingo_s_guard_says(
     model = _clingo(text)
     (value,) = [atom[2:-1] for atom in model if atom.startswith("v(")]
     by = why(text, [Literal("p")])
-    if by.get("1/not p", by.get("1/p")) == Node("1/not p", "p", holds=False, reason=NoRule()):
+    found = by.get("1/not p", by.get("1/p"))
+    if found is not None and found.reason == NoRule():
         assert "p" not in model
         return
     node, extremum = _extremum(by)
