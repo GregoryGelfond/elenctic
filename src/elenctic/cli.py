@@ -41,6 +41,7 @@ from elenctic.inquiry import Ask, AskExit, WhyExit, ask, why
 from elenctic.json_view import inquiry_json, to_json
 from elenctic.legend import Question, conjoined, signed
 from elenctic.literals import Literal, Scenario, Symbol
+from elenctic.mermaid_view import Drawing, mermaid, of_answer_set, of_run, of_warrant
 from elenctic.patterns import Pattern
 from elenctic.presentation import (
     Environment,
@@ -195,6 +196,8 @@ class View(StrEnum):
     JSON = auto()
     TUI = auto()
     """The interactive view, from the optional `elenctic[tui]` extra."""
+    MERMAID = auto()
+    """The explanations as a Mermaid flowchart: `explain` and `why`."""
 
 
 DEPRECATED: Final = {"full": "--format text", "short": "--format text --short"}
@@ -209,7 +212,7 @@ def _view(text: str) -> str:
     """Read the value of `--format`: a view, or a value 1.x still accepts."""
     if text in set(View) or text in DEPRECATED:
         return text
-    message = f"{text!r} is not text, json or tui"
+    message = f"{text!r} is not text, json, tui or mermaid"
     raise argparse.ArgumentTypeError(message)
 
 
@@ -218,9 +221,9 @@ def _written(command: argparse.ArgumentParser, written: str, default: str) -> No
     command.add_argument(
         "--format",
         type=_view,
-        metavar="text|json|tui",
-        help=f"how to write {written}: text, JSON, or tui, the interactive view "
-        f"(default: {default})",
+        metavar="text|json|tui|mermaid",
+        help=f"how to write {written}: text, JSON, tui, the interactive view, or, for `explain` "
+        f"and `why`, their explanations as a Mermaid flowchart (default: {default})",
     )
     command.add_argument(
         "--short",
@@ -906,6 +909,9 @@ def _test(arguments: argparse.Namespace, presentation: Presentation, home: Path 
         form=arguments.form,
         spans=getattr(arguments, "spans", False),
     )
+    if arguments.view is View.MERMAID:
+        _charted(of_run(run), rendered)
+        return run.exit_code
     if arguments.view is View.TUI:
         evidence = _evidence_of(limits, interrupt, allow_python=arguments.allow_python)
         _show_run(run, arguments, presentation, evidence)
@@ -944,6 +950,17 @@ def _show_run(
 def _write(rendered: Rendered) -> None:
     sys.stderr.write(rendered.stderr)
     sys.stdout.write(rendered.stdout)
+
+
+def _charted(drawings: list[Drawing], rendered: Rendered) -> None:
+    """Write explanations as a Mermaid flowchart; with none, it is empty, and the text is beside it.
+
+    What the text view wrote to stdout says why there is nothing to draw: it goes to stderr.
+    """
+    sys.stderr.write(rendered.stderr)
+    sys.stdout.write(mermaid(drawings))
+    if not drawings:
+        sys.stderr.write(rendered.stdout)
 
 
 def _refuse[Outcome: IntEnum](
@@ -1143,6 +1160,10 @@ def _explain(
         sys.stdout.write(_inquiry_json("why", result, outcome, arguments))
         return outcome
     source, asked = str(arguments.path), signed(atom, negated=negated)
+    if arguments.view is View.MERMAID and not isinstance(result, Fault | Internal):
+        shown = render_why(source, asked, result, presentation, spans=False, over=arguments.over)
+        _charted(of_answer_set(asked, result, source), shown)
+        return outcome
     if arguments.view is View.TUI and not isinstance(result, Fault | Internal):
         deeper = partial(explained, wanted, arguments.answer_set)
         _why_view(arguments, presentation, explained, _Found(asked, result, deeper))
@@ -1258,10 +1279,12 @@ def _warrant(
     except Exception as error:  # noqa: BLE001
         result = Internal.of(error)
     outcome = WhyExit.of(result)
+    asked = conjoined(instance_of(query, values)) if values else query
     if arguments.view is View.JSON:
         sys.stdout.write(_inquiry_json("why", result, outcome, arguments))
+    elif arguments.view is View.MERMAID and not isinstance(result, Fault | Internal):
+        _chart_warrant(str(arguments.path), asked, result, presentation, arguments.form)
     else:
-        asked = conjoined(instance_of(query, values)) if values else query
         _show_warrant(arguments, presentation, asked, result, explaining)
     return outcome
 
@@ -1309,6 +1332,21 @@ def _show_warrant(
         case _:
             asked = queried(query)
             _write(render_why(source, asked, result, presentation, form=form, spans=False))
+
+
+def _chart_warrant(
+    source: str,
+    query: All | Pattern,
+    result: Warrant | Refutation | Ended,
+    presentation: Presentation,
+    form: Format,
+) -> None:
+    """Chart the derivations of a warrant; any other result has none, and its text goes beside."""
+    if isinstance(result, Warrant):
+        text = render_ask(Question(source), query, result, presentation, form=form)
+        _charted(of_warrant(result, source), text)
+        return
+    _charted([], render_why(source, queried(query), result, presentation, form=form, spans=False))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1494,7 +1532,14 @@ def _refusal(arguments: argparse.Namespace, named: str, *, terminal: bool) -> Fa
     """Refuse a view the options ask for twice over, or the interactive view off a terminal."""
     if (conflict := _conflicting(arguments)) is not None:
         return Fault(Locus.REQUEST, (conflict,))
+    if named == View.MERMAID and arguments.command in {"test", "ask"}:
+        message = f"`--format mermaid` draws explanations, and `{arguments.command}` gives none"
+        return Fault(Locus.REQUEST, (failure(None, message, help=(_DRAWN,)),))
     return _tui_refusal(terminal=terminal) if named == View.TUI else None
+
+
+_DRAWN: Final = "use `explain` or `why`, or write `--format text`"
+"""The help of a refusal to draw what is no explanation."""
 
 
 def _conflicting(arguments: argparse.Namespace) -> Diagnostic | None:
@@ -1504,7 +1549,7 @@ def _conflicting(arguments: argparse.Namespace) -> Diagnostic | None:
     """
     if arguments.short and (arguments.json or arguments.format == View.JSON):
         return failure(None, "a JSON document has no short form", help=("drop `--short`",))
-    if arguments.json and arguments.format in {View.TEXT, View.TUI}:
+    if arguments.json and arguments.format in {View.TEXT, View.TUI, View.MERMAID}:
         message = f"`--json` and `--format {arguments.format}` ask for two views"
         return failure(None, message, help=("drop one of them",))
     return None

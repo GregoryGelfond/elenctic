@@ -1,0 +1,22 @@
+flowchart TD
+    n0["r :- q(1).<br/>line 2"]
+    n1[("q(1)<br/>fact, line 1")]
+    n2["also: r :- q(2).<br/>line 2"]
+    n3["also: r :- q(3).<br/>line 2"]
+    n4["also: r :- q(4).<br/>line 2"]
+    n5["also: r :- q(5).<br/>line 2"]
+    n6["also: r :- q(6).<br/>line 2"]
+    n7{{"and 2 more alternatives"}}
+    n0 --> n1
+    n0 -.-> n2
+    n0 -.-> n3
+    n0 -.-> n4
+    n0 -.-> n5
+    n0 -.-> n6
+    n0 -.-> n7
+    class n0 derived
+    class n1 fact
+    class n2,n3,n4,n5,n6 also
+    class n7 more
+    classDef also stroke-dasharray: 4 3
+    classDef more stroke-dasharray: 4 3

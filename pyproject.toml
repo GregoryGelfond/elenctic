@@ -85,7 +85,7 @@ name = "a module imports only from its own layer and the layers below it"
 type = "layers"
 layers = [
     "elenctic.cli",
-    "elenctic.check | elenctic.human | elenctic.json_view | elenctic.tui",
+    "elenctic.check | elenctic.human | elenctic.json_view | elenctic.mermaid_view | elenctic.tui",
     "elenctic.evidence_view | elenctic.inquiry | elenctic.judge",
     "elenctic.legend | elenctic.presentation",
     "elenctic.by_answer_sets | elenctic.glyphs | elenctic.report | elenctic.session",
@@ -98,6 +98,7 @@ layers = [
     "elenctic.instantiation",
     "elenctic.relaxation",
     "elenctic.clauses",
+    "elenctic.diagram",
     "elenctic.branches",
     "elenctic.explanation | elenctic.unify",
     "elenctic.classes | elenctic.patterns | elenctic.rows | elenctic.search",
