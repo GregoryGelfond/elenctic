@@ -10,6 +10,7 @@ from elenctic.explanation import (
     Blocked,
     Chosen,
     Derived,
+    Disjunct,
     Extremum,
     Fact,
     Minimality,
@@ -98,6 +99,7 @@ REASONS: list[tuple[Reason, Mark]] = [
     (Derived(RULE, NONE, "p :- q."), Mark.DERIVED),
     (Chosen(RULE, NONE, "{ p }.", None, None, 1), Mark.CHOSEN),
     (NotChosen(RULE, NONE, "{ p }.", 1, 1, 0), Mark.CHOSEN),
+    (Disjunct(RULE, NONE, "p; ….", 1), Mark.DISJUNCT),
     (Aggregate(RULE, NONE, "p :- 2 = #count { q }.", "2 = #count { q }", 1, "= 2"), Mark.AGGREGATE),
     (
         Extremum(RULE, NONE, "p :- #min { q } > 1.", "1 < #min { q }", Supremum, "> 1"),

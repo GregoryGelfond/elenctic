@@ -27,6 +27,7 @@ from elenctic.explanation import (
     Chosen,
     Counterexample,
     Derived,
+    Disjunct,
     Explanation,
     Extremum,
     Fact,
@@ -196,6 +197,7 @@ class Mark(StrEnum):
     FACT = auto()
     DERIVED = auto()
     CHOSEN = auto()
+    DISJUNCT = auto()
     ABSENT = auto()
     AGGREGATE = auto()
     THEORY_ATOM = auto()
@@ -211,6 +213,7 @@ EVIDENCE: Final[Mapping[Mark, Glyph]] = {
         (Mark.FACT, "\uf1c0", ""),
         (Mark.DERIVED, "\uea8c", ""),
         (Mark.CHOSEN, "\uf074", ""),
+        (Mark.DISJUNCT, "\uf126", ""),
         (Mark.ABSENT, "\uf05e", ""),
         (Mark.AGGREGATE, "\U000f04a0", ""),
         (Mark.THEORY_ATOM, "\uf1ec", ""),
@@ -221,13 +224,14 @@ EVIDENCE: Final[Mapping[Mark, Glyph]] = {
     )
 }
 """The mark of each kind of line of evidence: Nerd Fonts 3.5.1 `fa-database`, `cod-symbol_method`,
-`fa-random`, `fa-ban`, `md-sigma`, `fa-calculator`, `cod-references`, `fa-ellipsis_h`,
-`fa-balance_scale`, `fa-eye`. Most plain forms are empty: the words say it."""
+`fa-random`, `fa-code_fork`, `fa-ban`, `md-sigma`, `fa-calculator`, `cod-references`,
+`fa-ellipsis_h`, `fa-balance_scale`, `fa-eye`. Most plain forms are empty: the words say it."""
 
 _MARK_OF: Final[Mapping[type[Reason], Mark]] = {
     Derived: Mark.DERIVED,
     Chosen: Mark.CHOSEN,
     NotChosen: Mark.CHOSEN,
+    Disjunct: Mark.DISJUNCT,
     Fact: Mark.FACT,
     Aggregate: Mark.AGGREGATE,
     Extremum: Mark.AGGREGATE,
@@ -261,7 +265,11 @@ def label(node: Node) -> Phrase:
     match node.reason:
         case Derived(instance=instance) | Chosen(instance=instance):
             return (Piece(instance, Role.EMPHASIS),)
-        case Blocked(instance=instance) | NotChosen(instance=instance):
+        case Disjunct(instance=instance) if node.holds:
+            return (Piece(instance, Role.EMPHASIS),)
+        case (
+            Blocked(instance=instance) | NotChosen(instance=instance) | Disjunct(instance=instance)
+        ):
             return (Piece(instance),)
         case Fact():
             return (Piece(node.atom, Role.EMPHASIS),)
@@ -297,8 +305,8 @@ def words(node: Node, own: str) -> Phrase:  # noqa: PLR0911
             return (Piece(f"fact, {_line(rule.span, own)}", Role.REFERENCE),)
         case Derived(rule):
             return (Piece(_line(rule.span, own), Role.REFERENCE),)
-        case Chosen() | NotChosen():
-            return _choice(node.reason, own)
+        case Chosen() | NotChosen() | Disjunct():
+            return _unforced(node.reason, _line(node.reason.rule.span, own), holds=node.holds)
         case Aggregate(rule, _, _, _, value, guard) | Extremum(rule, _, _, _, value, guard):
             return (
                 Piece(f"aggregate, {_line(rule.span, own)}:", Role.REFERENCE),
@@ -322,21 +330,42 @@ def words(node: Node, own: str) -> Phrase:  # noqa: PLR0911
             return (_unfounded(node.reason, own),)
 
 
-def _choice(reason: Chosen | NotChosen, own: str) -> Phrase:
+def _unforced(reason: Chosen | NotChosen | Disjunct, line: str, *, holds: bool) -> Phrase:
+    """Word a choice or a disjunction that has the atom, or could have and has not."""
+    if isinstance(reason, Disjunct):
+        return _disjunct(line, reason.held, holds=holds)
+    return _choice(reason, line)
+
+
+def _choice(reason: Chosen | NotChosen, line: str) -> Phrase:
     """Word a choice made, or one that could have made the atom and did not."""
     bounded = reason.lower is not None or reason.upper is not None
     of = f" of {_bounds(reason.lower, reason.upper)}" if bounded else ""
     counted = Piece(f"({reason.chosen}{of} chosen)", Role.ASIDE)
     if isinstance(reason, Chosen):
         return (
-            Piece(f"chosen, {_line(reason.rule.span, own)}", Role.REFERENCE),
+            Piece(f"chosen, {line}", Role.REFERENCE),
             Piece(" "),
             counted,
         )
     return (
-        Piece(f"{_line(reason.rule.span, own)}:", Role.REFERENCE),
+        Piece(f"{line}:", Role.REFERENCE),
         Piece(" "),
         Piece("not chosen", Role.WARNING),
+        Piece(" "),
+        counted,
+    )
+
+
+def _disjunct(line: str, held: int, *, holds: bool) -> Phrase:
+    """Word a disjunct that holds, or one another disjunct of the same head holds in place of."""
+    counted = Piece(f"({held} {'holds' if held == 1 else 'hold'})", Role.ASIDE)
+    if holds:
+        return (Piece(f"disjunct, {line}", Role.REFERENCE), Piece(" "), counted)
+    return (
+        Piece(f"{line}:", Role.REFERENCE),
+        Piece(" "),
+        Piece("another disjunct holds", Role.WARNING),
         Piece(" "),
         counted,
     )
@@ -366,6 +395,7 @@ def cited(reason: Reason) -> tuple[Rule, str] | None:
             Derived(rule, substitution)
             | Chosen(rule, substitution)
             | NotChosen(rule, substitution)
+            | Disjunct(rule, substitution)
             | Blocked(rule, substitution)
             | Aggregate(rule, substitution)
             | Extremum(rule, substitution)

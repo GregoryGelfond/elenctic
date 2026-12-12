@@ -72,6 +72,19 @@ class NotChosen:
 
 
 @dataclass(frozen=True, slots=True)
+class Disjunct:
+    """A disjunctive head whose body holds can have the atom: `held` of its disjuncts hold.
+
+    The atom holds by it, or another disjunct holds in its place; nothing is chosen.
+    """
+
+    rule: Rule
+    substitution: Substitution
+    instance: str
+    held: int
+
+
+@dataclass(frozen=True, slots=True)
 class Aggregate:
     """A body aggregate of an instance of `rule` comes to `value`, against its `guard`.
 
@@ -158,6 +171,7 @@ type Reason = (
     | Derived
     | Chosen
     | NotChosen
+    | Disjunct
     | Aggregate
     | Extremum
     | TheoryAtom

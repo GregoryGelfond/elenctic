@@ -13,6 +13,7 @@ from elenctic.explanation import (
     Chosen,
     Counterexample,
     Derived,
+    Disjunct,
     Explanation,
     Fact,
     Node,
@@ -88,6 +89,9 @@ def test_every_explanation_is_sound_well_founded_and_complete(rules: list[str]) 
 def _check_reason(node: Node, by: dict[str, Node], atoms: frozenset[str]) -> None:
     match node.reason:
         case Fact() | Derived() | Chosen():
+            assert all(by[child].holds for child in node.children), node
+        case Disjunct(held=held):
+            assert held >= 1, node
             assert all(by[child].holds for child in node.children), node
         case Unsupported(candidates):
             assert len(node.children) == candidates

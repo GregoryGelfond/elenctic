@@ -107,7 +107,8 @@ a support is shown in full.
 a positive relaxation of the program, which drops negative literals, theory atoms and constraints
 and grounds what is left; every instance whose body could hold in some answer set is one, and an
 atom with none has no rule instance that can derive it. Each candidate is shown with the first
-literal of its body, in the order written, that fails, or as a choice not made. An absence can lead
+literal of its body, in the order written, that fails, as a choice not made, or as a disjunct
+another disjunct of the same head holds in place of. An absence can lead
 back to itself, which is an unfounded loop; each node appears once and is pointed back to. The
 explanation goes as many absences deep as `max_depth` allows and is `complete` only if no branch
 stopped there.

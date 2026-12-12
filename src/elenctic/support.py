@@ -20,6 +20,7 @@ from elenctic.explanation import (
     Chosen,
     Counterexample,
     Derived,
+    Disjunct,
     Explanation,
     Extremum,
     Fact,
@@ -251,8 +252,8 @@ class _Explainer:
             else:
                 below.append(step)
         reason = (
-            self._choice(instance, chosen=True)
-            if clause.form in _CHOOSING
+            self._unforced(instance, holds=True)
+            if clause.form in _UNFORCED
             else Derived(
                 clause.rule, instance.substitution, self._writer.text(instance), tuple(conditions)
             )
@@ -279,19 +280,14 @@ class _Explainer:
         unread = [i for i in self._instances.candidates(atom) if not i.clause.readable]
         return unread[0].clause.rule if unread else None
 
-    def _choice(self, instance: Instance, *, chosen: bool) -> Chosen | NotChosen:
-        clause = instance.clause
-        group = {i.head for i in self._instances.group(instance) if self._at.holds(i.head)}
-        lower, upper = choice_bounds(instance)
-        kind = Chosen if chosen else NotChosen
-        return kind(
-            clause.rule,
-            instance.substitution,
-            self._writer.text(instance),
-            lower,
-            upper,
-            len(group),
-        )
+    def _unforced(self, instance: Instance, *, holds: bool) -> Chosen | NotChosen | Disjunct:
+        """Say how a choice or a disjunction whose body holds has the atom, or has it not."""
+        held = len({i.head for i in self._instances.group(instance) if self._at.holds(i.head)})
+        cited = (instance.clause.rule, instance.substitution, self._writer.text(instance))
+        if instance.clause.form is Form.DISJUNCTION:
+            return Disjunct(*cited, held)
+        kind = Chosen if holds else NotChosen
+        return kind(*cited, *choice_bounds(instance), held)
 
     def _absent(self, atom: Symbol, depth: int, handle: Handle) -> tuple[Node, list[_Task]]:
         if not isinstance(self._max_depth, Limit) and depth >= self._max_depth:
@@ -325,9 +321,9 @@ class _Explainer:
             return Node(handle, atom, holds=False, reason=Unexplained(clause.rule)), []
         blocked = self._blocking(instance, depth)
         if blocked is None:
-            if clause.form in _CHOOSING:
+            if clause.form in _UNFORCED:
                 return Node(
-                    handle, atom, holds=False, reason=self._choice(instance, chosen=False)
+                    handle, atom, holds=False, reason=self._unforced(instance, holds=False)
                 ), []
             return Node(handle, atom, holds=False, reason=Unexplained(clause.rule)), []
         literal, task = blocked
@@ -403,7 +399,8 @@ class _Explainer:
         return tuple(dict.fromkeys(self._handle(task) for task in tasks))
 
 
-_CHOOSING: Final = frozenset({Form.CHOICE, Form.DISJUNCTION})
+_UNFORCED: Final = frozenset({Form.CHOICE, Form.DISJUNCTION})
+"""The forms whose body holding does not force the atom: a choice, and a disjunction."""
 
 
 def _released(pending: list[int]) -> bool:

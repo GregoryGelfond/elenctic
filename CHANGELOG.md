@@ -24,6 +24,10 @@ All notable changes are recorded here. The format follows
   `extremum`, its `value` a string. In the text and the TUI alike.
 
 ### Changed
+- A disjunctive head is no longer explained as a choice: a disjunct that holds is a disjunct, not
+  chosen, and one that does not is a disjunct another holds in place of, with how many of its
+  disjuncts hold. `Disjunct` is that reason, on either side, marked `fa-code_fork`; in `--json` its
+  kind is `"disjunct"`, where it was `"chosen"` or `"not_chosen"`. In the text and the TUI alike.
 - An outranked result shows a priority that only `#maximize` writes as it was written: its costs
   and what each weak constraint adds are gains, in the text and the TUI alike. A priority that
   `#maximize` shares with `#minimize` or `:~` keeps clingo's sums, and says so.
