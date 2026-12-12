@@ -496,7 +496,7 @@ def test_short_writes_one_line_per_diagnostic(capsys: pytest.CaptureFixture[str]
 def test_a_format_that_is_none_of_them_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["test", str(EXAMPLES / "chain.lp"), "--format", "html"])
-    assert "'html' is not text, json or tui" in capsys.readouterr().err
+    assert "'html' is not text, json, tui or mermaid" in capsys.readouterr().err
 
 
 def test_help_names_only_the_new_formats(capsys: pytest.CaptureFixture[str]) -> None:

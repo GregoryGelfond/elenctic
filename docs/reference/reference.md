@@ -8,9 +8,9 @@ like a command is written `./why`.
 
 | Option | Meaning |
 |---|---|
-| `--format text\|json\|tui` | how to write the run: text (default), JSON, or the [interactive view](#the-interactive-view) |
+| `--format text\|json\|tui\|mermaid` | how to write the run: text (default), JSON, the [interactive view](#the-interactive-view), or, for `explain` and `why`, a [Mermaid flowchart](#the-mermaid-view) |
 | `--short` | write each diagnostic on one line, in the gcc form ([diagnostics](#diagnostics)); text only, refused with JSON |
-| `--json` | write the run as JSON (same as `--format json`); refused with `--format text` or `tui` |
+| `--json` | write the run as JSON (same as `--format json`); refused with `--format text`, `tui` or `mermaid` |
 | `-V`, `--version` | print the version and exit; stands before the command (below) |
 | `-v`, `--verbose` | list the claims that passed |
 | `--color WHEN` | color the text: `auto` (default), `always` or `never` |
@@ -232,6 +232,18 @@ glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen,
 `cod-references` (shown above, `^` without icons), `fa-ellipsis_h` (not expanded, `...`),
 `fa-balance_scale` (outranked) and `fa-eye` (the counterexample, or an answer set `why` or `ask`
 names).
+
+### The Mermaid view
+
+`--format mermaid` writes the explanations `explain` and `why` find as a Mermaid `flowchart TD`: a
+node for each atom or rule instance, once however many reasons it serves, and an arrow from each
+to the nodes it rests on. Facts are cylinders, absences stadiums, `and N more alternatives` a
+hexagon; each kind has a class, an alternative's arrow is dotted and its node dashed. One
+explanation is the chart; several (a warrant's witnesses, the failed claims of `explain`) are
+subgraphs, titled by the answer they take or the claim, with their nodes named `s1n0`, `s2n0`.
+Nothing to draw (a refutation, a search cut short, a run that failed no claim) is an empty
+`flowchart TD`, and the text view, which says why, goes to stderr. The exit status is the
+command's own. `test` and `ask` refuse it (`FAULT`, 2), as does `--json` beside it.
 
 ### The interactive view
 

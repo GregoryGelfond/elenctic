@@ -33,6 +33,11 @@ All notable changes are recorded here. The format follows
   alternatives`: each is a derivation that does not rest on the atom, directly or through a loop.
   `Node.alternatives` lists them as the reasons they would be (`Support`, unexpanded); in
   `--json` they are `alternatives`, all of them. In the text and the TUI alike, which draw one tree.
+- `--format mermaid` of `explain` and `why` writes the explanations as a Mermaid `flowchart TD`, a
+  node for each atom or rule instance however many reasons it serves, an alternative's arrow
+  dotted: one explanation is the chart, several (a warrant's witnesses, the failed claims of
+  `explain`) are its subgraphs. A result with none to draw is an empty chart, and its text goes to
+  stderr. `test` and `ask` refuse it.
 
 ### Changed
 - An atom that holds rests on its shallowest derivation, no longer on its first written, and the

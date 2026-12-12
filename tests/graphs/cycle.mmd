@@ -1,0 +1,10 @@
+flowchart TD
+    n0(["not a<br/>no rule instance can derive it"])
+    n1(["a :- b.<br/>line 1: no instance, b never holds"])
+    n2(["not b<br/>no rule instance can derive it"])
+    n3(["b :- a.<br/>line 2: no instance, a never holds"])
+    n0 --> n1
+    n1 --> n2
+    n2 --> n3
+    n3 --> n0
+    class n0,n1,n2,n3 absent
