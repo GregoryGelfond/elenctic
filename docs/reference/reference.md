@@ -166,6 +166,8 @@ is placed as `--spans` places it, `enc.lp:2`:
 | `not p(a)  no rule fires (N candidates)` | absent; one line below for each instance that could derive it |
 | `p(a) :- q(a).  line 5: blocked by q(a)` | this instance does not fire: its first literal that fails |
 | `… line 4: not chosen (2 of 2..3 chosen)` | the choice could have made it and did not |
+| `a; … :- q.  disjunct, line 3 (1 holds)` | a disjunct of a disjunctive head whose body holds, and how many of its disjuncts hold |
+| `b; … :- q.  line 3: another disjunct holds (1 holds)` | the disjunction could have had it, and another disjunct holds in its place |
 | `not N = #count { … }  aggregate, line 6: is 1, needs = 2` | an aggregate, its value and its guard; a `#min` or `#max` reads alike, its value a term: `is #sup, needs > 5` |
 | `&sum { s } >= 7  the theory holds under { s=7 }` | a theory atom, and the assignment of its variables |
 | `not p  no rule instance can derive it` | no instance's body can ever hold |
@@ -221,6 +223,7 @@ share a priority, weight and terms count once, as clingo counts them, and are qu
 first is written. A refuted `@expect sat` shows its refutation. A search cut short shows what ended it. The block ends with
 `= note: support is sound, not minimal`. With `--icons` each line starts with a Nerd Font 3.5.1
 glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen, not chosen),
+`fa-code_fork` (a disjunct),
 `fa-ban` (absent, blocked), `md-sigma` (aggregate), `fa-calculator` (theory atom),
 `cod-references` (shown above, `^` without icons), `fa-ellipsis_h` (not expanded, `...`),
 `fa-balance_scale` (outranked) and `fa-eye` (the counterexample, or an answer set `why` or `ask`
@@ -578,11 +581,12 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
 | `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, and its `children` by handle |
 | `Handle` | a node's name, built from what it says: `1/p(a)`, `1/not p(a)`, and `1/not p(a)#r8(a)` for the instance of statement 8 with its variables' values `(a)`; `1/` is the counterexample's index |
-| `Reason` | why a node holds or not: one of the twelve below |
+| `Reason` | why a node holds or not: one of the thirteen below |
 | `Fact` | holds: a fact, its `rule` |
 | `Derived` | holds: a rule instance, its `substitution`, the ground `instance`, and its `conditions` (the literals not expanded) |
 | `Chosen` | holds: a choice made, its bounds and how many were `chosen` |
 | `NotChosen` | could hold: the choice could have made it, and did not |
+| `Disjunct` | a disjunct of a disjunctive head whose body holds, the ground `instance`, and how many of its disjuncts are `held`; it holds, or another disjunct holds in its place; nothing is chosen |
 | `Aggregate` | an aggregate, its ground `atom`, its `value` and its `guard`; its children are the elements counted, and those missing when it fails |
 | `Extremum` | a `#min` or `#max`, as an `Aggregate`, its `value` a term: the least or greatest weight in clingo's order of terms, `#sup` or `#inf` when it counts none; in `--json` its kind is `extremum` and its `value` a string |
 | `TheoryAtom` | a theory atom and the `assignment` of its variables |

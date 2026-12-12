@@ -873,6 +873,34 @@
       },
       "additionalProperties": false
     },
+    "disjunct": {
+      "type": "object",
+      "required": [
+        "kind",
+        "rule",
+        "substitution",
+        "instance",
+        "held"
+      ],
+      "properties": {
+        "kind": {
+          "const": "disjunct"
+        },
+        "rule": {
+          "$ref": "#/$defs/rule"
+        },
+        "substitution": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "held": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
     "ended": {
       "type": "object",
       "required": [
@@ -1244,6 +1272,9 @@
             },
             {
               "$ref": "#/$defs/not_chosen"
+            },
+            {
+              "$ref": "#/$defs/disjunct"
             },
             {
               "$ref": "#/$defs/aggregate"

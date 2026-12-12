@@ -33,6 +33,7 @@ from elenctic.explanation import (
     Chosen,
     Counterexample,
     Derived,
+    Disjunct,
     Explanation,
     Fact,
     Minimality,
@@ -873,10 +874,10 @@ def test_a_missing_element_is_explained_by_the_first_condition_that_fails() -> N
 
 def test_a_disjunction_is_written_with_its_other_elements_elided() -> None:
     by = why("p ; q.", [Literal("p"), Literal("q")], frozenset({Assumption(Literal("p"))}))
-    chosen = by["1/p"].reason
-    assert isinstance(chosen, Chosen)
-    assert chosen.instance == "p; …."
-    assert isinstance(by["1/not q#r1"].reason, NotChosen)
+    disjunct = by["1/p"].reason
+    assert isinstance(disjunct, Disjunct)
+    assert disjunct.instance == "p; …."
+    assert isinstance(by["1/not q#r1"].reason, Disjunct)
 
 
 def test_a_choice_is_counted_against_its_bounds() -> None:
@@ -940,9 +941,9 @@ def test_a_rule_written_over_lines_keeps_its_text() -> None:
 
 def test_a_disjunction_whose_other_elements_cannot_apply_is_written_alone() -> None:
     by = why("r. p ; q : s :- r.", [Literal("p")], frozenset({Assumption(Literal("p"))}))
-    chosen = by["1/p"].reason
-    assert isinstance(chosen, Chosen)
-    assert chosen.instance == "p :- r."
+    disjunct = by["1/p"].reason
+    assert isinstance(disjunct, Disjunct)
+    assert disjunct.instance == "p :- r."
 
 
 # The answer set an explanation is about, by its index in the search.

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from clingo import Number
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from rich.style import Style as Look
@@ -293,6 +294,34 @@ def test_every_row_of_an_extremum_s_explanation_is_the_text_views_line(
     assert follows_the_text_view(rows, style, "\n".join(lines))
     painted_rows = [painted(row, style) for row in flat(rows)]
     assert sum("aggregate, line 1: is " in row for row in painted_rows) == 2
+
+
+DISJUNCTIONS: Final = (
+    "q. a ; b :- q. :- b.",
+    "a ; b. a :- b. b :- a.",
+    "r(1..2). p(X) : r(X). :- p(1).",
+)
+
+
+@pytest.mark.parametrize("text", DISJUNCTIONS)
+@pytest.mark.parametrize("glyphs", list(Glyphs))
+def test_every_row_of_a_disjunction_s_explanation_is_the_text_views_line(
+    text: str, glyphs: Glyphs
+) -> None:
+    opening = session(Program(text, "t.lp"), Solver.CLINGO)
+    assert isinstance(opening, Session)
+    found = opening.solve()
+    assert isinstance(found, Consistent)
+    counterexample = Counterexample(found.evidence.first, 1, None)
+    roots = [Literal("a"), Literal("b"), *(Literal("p", (Number(i),)) for i in (1, 2))]
+    explanation = opening.explain(roots, counterexample)
+    style = Style(Color.OFF, glyphs)
+    lines = explanation_lines(explanation, style, spans=False, own="t.lp")
+    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    assert follows_the_text_view(rows, style, "\n".join(lines))
+    painted_rows = [painted(row, style) for row in flat(rows)]
+    assert any("disjunct, line 1 (" in row for row in painted_rows)
+    assert not any("chosen" in row for row in painted_rows)
 
 
 def test_a_row_that_is_not_the_text_views_line_is_caught() -> None:
