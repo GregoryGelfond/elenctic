@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from rich.style import Style as Look
 
 from elenctic import cli
+from elenctic.branches import Again, Step
 from elenctic.cli import main
 from elenctic.contract import Solver
 from elenctic.determination import Consistent
@@ -57,7 +58,7 @@ from elenctic import tui  # noqa: E402
 from elenctic.tui import outline  # noqa: E402
 from elenctic.tui.app import PANE, Keys, Outline, View, Viewer, Viewing  # noqa: E402
 from elenctic.tui.calls import Calls, call  # noqa: E402
-from elenctic.tui.outline import Again, Asking, Block, Row, Step  # noqa: E402
+from elenctic.tui.outline import Asking, Block, Drawn, Row  # noqa: E402
 from elenctic.tui.rows import painted  # noqa: E402
 from elenctic.tui.theme import NAME as THEME  # noqa: E402
 from elenctic.tui.theme import _colored, theme  # noqa: E402
@@ -571,17 +572,16 @@ def test_enter_on_a_step_shown_above_goes_to_its_first_row(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Again))
+        _cursor_to(app, lambda row: _draws(row, Again))
         await pilot.pause()
-        assert isinstance(selected(app).about, Again)
+        assert _draws(selected(app), Again)
         await pilot.press("enter")
         await pilot.pause()
         at.append(selected(app))
 
     drive(view, style, act)
     (row,) = at
-    assert isinstance(row.about, Step)
-    assert row.about.node.handle == "1/reach(c)"
+    assert _shows(row) == ("step", "1/reach(c)")
 
 
 def _counting(view: View) -> list[tuple[int, int | Limit]]:
@@ -610,7 +610,7 @@ def test_plus_asks_the_library_one_step_deeper(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step))
+        _cursor_to(app, lambda row: _draws(row, Step))
         await pilot.pause()
         await pilot.press("plus")
         await pilot.pause()
@@ -668,14 +668,21 @@ def test_plus_keeps_the_counterexample_it_deepens(monkeypatch: pytest.MonkeyPatc
     assert shown == [["= counterexample: answer set 1: { team(cy), team(dee) }"]] * 2
 
 
+def _draws(row: Row, kind: type[Step | Again]) -> bool:
+    """Say whether a row draws a line of that kind of the tree."""
+    return isinstance(row.about, Drawn) and isinstance(row.about.line, kind)
+
+
 def _shows(row: Row) -> tuple[str, object]:
     """Say what a row shows: a step by its handle, as its first row or again; else its text."""
     about = row.about
-    if isinstance(about, Step):
-        return "step", about.node.handle
-    if isinstance(about, Again):
-        return "again", about.handle
-    return "row", plain(row.phrase)
+    match about.line if isinstance(about, Drawn) else None:
+        case Step(node):
+            return "step", node.handle
+        case Again(node):
+            return "again", node.handle
+        case _:
+            return "row", plain(row.phrase)
 
 
 DEEP = "{ x }.\ne :- b.\ne :- c.\nb :- c.\nc :- x.\n"
@@ -927,7 +934,7 @@ def test_plus_on_a_complete_explanation_says_there_is_nothing_deeper(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step))
+        _cursor_to(app, lambda row: _draws(row, Step))
         await pilot.pause()
         await pilot.press("plus")
         await pilot.pause()
@@ -1089,7 +1096,7 @@ def test_the_pane_shows_the_selected_steps_rule_as_written(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step))
+        _cursor_to(app, lambda row: _draws(row, Step))
         await pilot.pause()
         content.append(_pane(app))
 
@@ -1127,7 +1134,7 @@ def test_the_pane_on_a_step_is_the_rule_the_text_view_writes_beneath_it(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step) and "blocked" in plain(row.words))
+        _cursor_to(app, lambda row: _draws(row, Step) and "blocked" in plain(row.words))
         await pilot.pause()
         seen.append(_pane(app))
 
@@ -1136,6 +1143,85 @@ def test_the_pane_on_a_step_is_the_rule_the_text_view_writes_beneath_it(
     written = next(line for line in _spans_line(capsys, *argv) if line.startswith("docs/"))
     rule = "access(U,R) :- role(U,X), permits(X,R), not suspended(U)."
     assert content == [f"= {written}", "  |", f"6 | {rule}", f"  | {'^' * len(rule)}"]
+
+
+def _lines_of(tmp_path: Path, program: str) -> Path:
+    path = tmp_path / "alternatives.lp"
+    path.write_text(program)
+    return path
+
+
+def test_the_pane_on_an_alternative_shows_its_rule_and_the_row_does_not_open(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _lines_of(tmp_path, "a.\nb :- a.\np :- b.\np :- a.\n")
+    _, view, style = viewed(monkeypatch, "why", str(path), "p", "--answer-set", "1")
+    seen: list[tuple[list[str], bool, int]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, lambda row: plain(row.phrase).startswith("also: "))
+        await pilot.pause()
+        before = len(list(outline_of(app).shown()))
+        await pilot.press("enter", "plus")
+        await settled(pilot)
+        node = outline_of(app).cursor_node
+        assert node is not None
+        seen.append((_pane(app), node.allow_expand, len(list(outline_of(app).shown())) - before))
+
+    drive(view, style, act)
+    ((pane, expandable, grown),) = seen
+    assert pane[0] == f"= {path}:3: p :- b."
+    assert (expandable, grown) == (False, 0)
+
+
+def test_the_row_of_the_alternatives_left_out_cites_no_rule(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _lines_of(tmp_path, "q(1..9).\nr :- q(X).\n")
+    _, view, style = viewed(monkeypatch, "why", str(path), "r", "--answer-set", "1")
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, lambda row: "more alternatives" in plain(row.phrase))
+        await pilot.pause()
+        seen.append(_pane(app))
+
+    drive(view, style, act)
+    assert seen == [[NO_STEP]]
+
+
+def test_plus_on_an_alternative_asks_the_library_nothing_where_a_step_asks_for_a_step_deeper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = _lines_of(
+        tmp_path,
+        "q.\nq :- a.\na.\nz :- not q.\nz :- y.\ny :- x.\nx :- w.\nw :- v.\nv :- u.\nu :- t.\n"
+        "{ t }.\n",
+    )
+    _, view, style = viewed(monkeypatch, "why", str(path), "not z", "--answer-set", "1")
+    calls = _counting(view)
+    seen: list[list[tuple[int, int | Limit]]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, lambda row: plain(row.phrase).startswith("also: "))
+        await pilot.pause()
+        await pilot.press("plus")
+        await settled(pilot)
+        seen.append(list(calls))
+        _cursor_to(app, lambda row: _draws(row, Step))
+        await pilot.pause()
+        await pilot.press("plus")
+        await settled(pilot)
+        seen.append(list(calls))
+
+    drive(view, style, act)
+    assert seen == [[], [(0, 4)]]
 
 
 def test_the_pane_on_a_heading_shows_the_first_rule_cited_beneath_it(
@@ -1719,7 +1805,7 @@ def test_the_pane_on_a_step_is_unchanged(
         await settled(pilot)
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step) and "chosen" in plain(row.words))
+        _cursor_to(app, lambda row: _draws(row, Step) and "chosen" in plain(row.words))
         await pilot.pause()
 
     assert snap_compare(Viewer(view, style), terminal_size=(140, 32), run_before=on_a_step)
@@ -1754,7 +1840,7 @@ def test_plus_brings_the_deeper_rows_to_the_block_they_belong_to(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step))
+        _cursor_to(app, lambda row: _draws(row, Step))
         await pilot.pause()
         before = _shows(selected(app))
         await pilot.press("plus")
@@ -1784,7 +1870,7 @@ def test_plus_again_while_the_library_goes_deeper_asks_it_nothing_more(
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step))
+        _cursor_to(app, lambda row: _draws(row, Step))
         await pilot.pause()
         await pilot.press("plus")
         await _started(gate)
@@ -1845,7 +1931,7 @@ def test_e_leaves_a_step_closed_where_it_was_closed(monkeypatch: pytest.MonkeyPa
     async def act(pilot: Pilot[None]) -> None:
         app = pilot.app
         assert isinstance(app, Viewer)
-        _cursor_to(app, lambda row: isinstance(row.about, Step) and bool(row.children))
+        _cursor_to(app, lambda row: _draws(row, Step) and bool(row.children))
         await pilot.pause()
         await pilot.press("h")
         await pilot.pause()
@@ -2107,9 +2193,9 @@ def test_the_rows_of_an_outranked_atoms_explanation_belong_to_the_block_that_dee
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, OPTIMA[0][0], "b"))
-    steps = [row.about for row in flat(view.evidence(0, 0)) if isinstance(row.about, outline.Step)]
-    assert steps
-    assert {each.block for each in steps} == {0}
+    drawn = [row.about for row in flat(view.evidence(0, 0)) if isinstance(row.about, Drawn)]
+    assert drawn
+    assert {each.block for each in drawn} == {0}
 
 
 def test_plus_on_an_outranked_atom_explains_the_optimum_one_step_deeper(

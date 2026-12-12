@@ -1,14 +1,16 @@
 """Why atoms hold or not in an answer set: support for those that hold, blocked rules for the rest.
 
 An atom that holds gets one rule instance whose positive body atoms were supported before it, so the
-support is well founded. An atom that does not hold gets every instance that could derive it, each
-with the first literal of its body, in body order, that does not hold there.
+support is well founded, and of least depth: no derivation of the atom is shallower. Its other
+instances whose support does not rest on it are its alternatives. An atom that does not hold gets
+every instance that could derive it, each with the first literal of its body, in body order, that
+does not hold there.
 """
 
 import heapq
 import itertools
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -30,6 +32,7 @@ from elenctic.explanation import (
     NoRule,
     NotChosen,
     Rule,
+    Support,
     TheoryAtom,
     Unexpanded,
     Unexplained,
@@ -112,7 +115,9 @@ class _Explainer:
         self._index = counterexample.index
         self._at = Holding(instances, atoms)
         self._writer = Writer(instances)
-        self._support = self._supported()
+        self._bodies, self._unread_support = self._holding()
+        self._support = _derived(self._bodies, None)
+        self._without: dict[Symbol, Mapping[Symbol, _Derivation]] = {}
 
     # -- support ------------------------------------------------------------------------------
 
@@ -147,40 +152,63 @@ class _Explainer:
             case _:
                 return []
 
-    def _supported(self) -> Mapping[Symbol, Instance]:
-        """Give each atom that holds the first instance to support it, in a well-founded order."""
-        found, waiting = self._waiting()
-        support: dict[Symbol, Instance] = {}
-        tie = itertools.count()
-        ready = [(order(instance), next(tie), instance) for instance in found]
-        heapq.heapify(ready)
-        while ready:
-            *_, instance = heapq.heappop(ready)
-            if instance.head in support:
-                continue
-            support[instance.head] = instance
-            for waiter, pending in waiting.pop(instance.head, []):
-                if _released(pending):
-                    heapq.heappush(ready, (order(waiter), next(tie), waiter))
-        return support
+    def _holding(self) -> tuple[dict[Symbol, list[tuple[Instance, frozenset[Symbol]]]], bool]:
+        """Give each atom that holds its instances whose bodies hold, with the atoms each rests on.
 
-    def _waiting(self) -> tuple[list[Instance], dict[Symbol, list[tuple[Instance, list[int]]]]]:
-        """Sort the instances whose bodies hold into those ready now and those waiting on atoms."""
-        waiting: dict[Symbol, list[tuple[Instance, list[int]]]] = {}
-        ready: list[Instance] = []
+        Also say whether a rule elenctic does not read could support an atom that holds.
+        """
+        bodies: dict[Symbol, list[tuple[Instance, frozenset[Symbol]]]] = {}
+        unread = False
         for head, candidates in self._instances.by_head.items():
             if not self._at.holds(head):
                 continue
+            unread = unread or any(not i.clause.readable for i in candidates)
             for instance in candidates:
                 needed = self._dependencies(instance)
-                if needed is None:
-                    continue
-                pending = [len(set(needed))]
-                if not needed:
-                    ready.append(instance)
-                for atom in set(needed):
-                    waiting.setdefault(atom, []).append((instance, pending))
-        return ready, waiting
+                if needed is not None:
+                    bodies.setdefault(head, []).append((instance, frozenset(needed)))
+        return bodies, unread
+
+    def _alternatives(self, atom: Symbol) -> list[Instance]:
+        """Name an atom's other supporting instances whose derivations do not rest on the atom."""
+        shown, depth, _ = self._support[atom]
+        return [
+            instance
+            for instance, needed in self._bodies[atom]
+            if instance is not shown
+            and all(self._apart(needed_atom, atom, depth) for needed_atom in needed)
+        ]
+
+    def _apart(self, needed: Symbol, atom: Symbol, depth: int) -> bool:
+        """Say whether a needed atom has a well-founded derivation that does not rest on `atom`.
+
+        Its own support is one, unless it rests on the atom; then only a derivation without the
+        atom can tell.
+        """
+        if needed not in self._support:
+            return False
+        if not self._rests_on(needed, atom, depth):
+            return True
+        if atom not in self._without:
+            self._without[atom] = _derived(self._bodies, atom)
+        return needed in self._without[atom]
+
+    def _rests_on(self, start: Symbol, atom: Symbol, depth: int) -> bool:
+        """Say whether the support of `start` rests on `atom`, of `depth`.
+
+        Only atoms as deep as the atom can: within a shallower one, the atom would be shallower
+        than its least depth.
+        """
+        stack = [start]
+        seen = {start}
+        while stack:
+            each = stack.pop()
+            if each == atom:
+                return True
+            below = {n for n in self._support[each][2] if self._support[n][1] >= depth} - seen
+            seen |= below
+            stack.extend(below)
+        return False
 
     # -- nodes --------------------------------------------------------------------------------
 
@@ -208,7 +236,7 @@ class _Explainer:
             self._counterexample,
             handles,
             tuple(nodes.values()),
-            Minimality.NONE,
+            Minimality.NONE if self._unread_support else Minimality.SHORTEST,
             self._max_depth,
             complete,
         )
@@ -247,12 +275,20 @@ class _Explainer:
                 return self._attempted(atom, attempt, depth, handle)
 
     def _present(self, atom: Symbol, handle: Handle) -> tuple[Node, list[_Task]]:
-        instance = self._support.get(atom)
-        if instance is None:
+        found = self._support.get(atom)
+        if found is None:
             return Node(handle, str(atom), holds=True, reason=Unexplained(self._unread(atom))), []
+        reason, below = self._supporting(found[0])
+        alternatives = tuple(self._supporting(i)[0] for i in self._alternatives(atom))
+        children = self._handles(below)
+        node = Node(handle, str(atom), True, reason, children, alternatives)  # noqa: FBT003
+        return node, below
+
+    def _supporting(self, instance: Instance) -> tuple[Support, list[_Task]]:
+        """Give the reason an instance supports its atom by, and the tasks that support its body."""
         clause = instance.clause
         if clause.form is Form.FACT:
-            return Node(handle, str(atom), holds=True, reason=Fact(clause.rule)), []
+            return Fact(clause.rule), []
         below: list[_Task] = [
             _Present(slot)
             for part, slot in zip(clause.condition, instance.condition, strict=True)
@@ -266,15 +302,13 @@ class _Explainer:
             else:
                 below.append(step)
         reason = (
-            self._unforced(instance, holds=True)
+            self._unforced(instance, Chosen)
             if clause.form in _UNFORCED
             else Derived(
                 clause.rule, instance.substitution, self._writer.text(instance), tuple(conditions)
             )
         )
-        return Node(
-            handle, str(atom), holds=True, reason=reason, children=self._handles(below)
-        ), below
+        return reason, below
 
     def _step(self, instance: Instance, at: int, part: Part, slot: Symbol) -> _Task | str:
         """Give the task that supports a body literal that holds, or its text if none is needed."""
@@ -294,13 +328,12 @@ class _Explainer:
         unread = [i for i in self._instances.candidates(atom) if not i.clause.readable]
         return unread[0].clause.rule if unread else None
 
-    def _unforced(self, instance: Instance, *, holds: bool) -> Chosen | NotChosen | Disjunct:
+    def _unforced[K: (Chosen, NotChosen)](self, instance: Instance, kind: type[K]) -> K | Disjunct:
         """Say how a choice or a disjunction whose body holds has the atom, or has it not."""
         held = len({i.head for i in self._instances.group(instance) if self._at.holds(i.head)})
         cited = (instance.clause.rule, instance.substitution, self._writer.text(instance))
         if instance.clause.form is Form.DISJUNCTION:
             return Disjunct(*cited, held)
-        kind = Chosen if holds else NotChosen
         return kind(*cited, *choice_bounds(instance), held)
 
     def _absent(self, atom: Symbol, depth: int, handle: Handle) -> tuple[Node, list[_Task]]:
@@ -358,7 +391,7 @@ class _Explainer:
         if blocked is None:
             if clause.form in _UNFORCED:
                 return Node(
-                    handle, atom, holds=False, reason=self._unforced(instance, holds=False)
+                    handle, atom, holds=False, reason=self._unforced(instance, NotChosen)
                 ), []
             return Node(handle, atom, holds=False, reason=Unexplained(clause.rule)), []
         literal, task = blocked
@@ -447,6 +480,62 @@ def _named(handle: Handle, keys: Iterable[str]) -> list[Handle]:
         seen[key] = count + 1
         names.append(f"{handle}#{key}" + (f".{count}" if count else ""))
     return names
+
+
+def _derived(
+    bodies: Mapping[Symbol, Sequence[tuple[Instance, frozenset[Symbol]]]], without: Symbol | None
+) -> dict[Symbol, _Derivation]:
+    """Derive each atom but `without` by its first instance of least depth, as a `_Derivation`.
+
+    Instances leave the queue in order of depth, so the first to derive an atom is of least depth;
+    an instance is queued only when every atom it rests on is derived, so the support is well
+    founded.
+    """
+    tie = itertools.count()
+    ready, waiting = _queued(bodies, without, tie)
+    heapq.heapify(ready)
+    derived: dict[Symbol, _Derivation] = {}
+    while ready:
+        depth, _, _, instance, rests = heapq.heappop(ready)
+        if instance.head in derived:
+            continue
+        derived[instance.head] = (instance, depth, rests)
+        for waiter, needed, pending in waiting.pop(instance.head, []):
+            if _released(pending):
+                deepest = max(derived[atom][1] for atom in needed)
+                heapq.heappush(ready, (deepest + 1, order(waiter), next(tie), waiter, needed))
+    return derived
+
+
+type _Queued = tuple[int, tuple[int, int, tuple[str, ...]], int, Instance, frozenset[Symbol]]
+"""An instance in the queue: its depth, its place in the source, a tie-breaker, and what it rests
+on."""
+
+type _Derivation = tuple[Instance, int, frozenset[Symbol]]
+"""The instance that derives an atom, the depth of its derivation, and the atoms it rests on."""
+
+type _Waiting = dict[Symbol, list[tuple[Instance, frozenset[Symbol], list[int]]]]
+"""The instances that wait on each atom, with the atoms each rests on and how many are pending."""
+
+
+def _queued(
+    bodies: Mapping[Symbol, Sequence[tuple[Instance, frozenset[Symbol]]]],
+    without: Symbol | None,
+    tie: Iterator[int],
+) -> tuple[list[_Queued], _Waiting]:
+    """Queue the instances that rest on nothing, and set the others waiting on what they rest on."""
+    waiting: _Waiting = {}
+    ready: list[_Queued] = []
+    for head, pairs in bodies.items():
+        if head == without:
+            continue
+        for instance, needed in pairs:
+            if not needed:
+                ready.append((0, order(instance), next(tie), instance, needed))
+            pending = [len(needed)]
+            for atom in needed:
+                waiting.setdefault(atom, []).append((instance, needed, pending))
+    return ready, waiting
 
 
 def _released(pending: list[int]) -> bool:

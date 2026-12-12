@@ -11,6 +11,7 @@ from enum import StrEnum, auto
 from shlex import join
 from typing import Final, TypeIs, cast
 
+from elenctic.branches import Again, Also, Line, More, Step
 from elenctic.determination import (
     AnswerSet,
     NotThese,
@@ -40,6 +41,7 @@ from elenctic.explanation import (
     Reason,
     Rule,
     Sense,
+    Support,
     TheoryAtom,
     Unexpanded,
     Unexplained,
@@ -199,6 +201,7 @@ class Mark(StrEnum):
     DERIVED = auto()
     CHOSEN = auto()
     DISJUNCT = auto()
+    MORE = auto()
     ABSENT = auto()
     AGGREGATE = auto()
     THEORY_ATOM = auto()
@@ -215,6 +218,7 @@ EVIDENCE: Final[Mapping[Mark, Glyph]] = {
         (Mark.DERIVED, "\uea8c", ""),
         (Mark.CHOSEN, "\uf074", ""),
         (Mark.DISJUNCT, "\uf126", ""),
+        (Mark.MORE, "\uf055", ""),
         (Mark.ABSENT, "\uf05e", ""),
         (Mark.AGGREGATE, "\U000f04a0", ""),
         (Mark.THEORY_ATOM, "\uf1ec", ""),
@@ -225,8 +229,9 @@ EVIDENCE: Final[Mapping[Mark, Glyph]] = {
     )
 }
 """The mark of each kind of line of evidence: Nerd Fonts 3.5.1 `fa-database`, `cod-symbol_method`,
-`fa-random`, `fa-code_fork`, `fa-ban`, `md-sigma`, `fa-calculator`, `cod-references`,
-`fa-ellipsis_h`, `fa-balance_scale`, `fa-eye`. Most plain forms are empty: the words say it."""
+`fa-random`, `fa-code_fork`, `fa-plus_circle`, `fa-ban`, `md-sigma`, `fa-calculator`,
+`cod-references`, `fa-ellipsis_h`, `fa-balance_scale`, `fa-eye`. Most plain forms are empty: the
+words say it."""
 
 _MARK_OF: Final[Mapping[type[Reason], Mark]] = {
     Derived: Mark.DERIVED,
@@ -302,15 +307,26 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
-def words(node: Node, own: str) -> Phrase:  # noqa: PLR0911
-    """Word what a node's line says of it, after its label; `own` names the case's source."""
-    match node.reason:
+type _Founded = Support | NotChosen
+"""A reason an atom holds by, or a choice that could have had it and did not."""
+
+
+def _founded(reason: _Founded, own: str, *, holds: bool) -> Phrase:
+    """Word a reason of a rule instance: a fact, or what the instance of a rule does."""
+    match reason:
         case Fact(rule):
             return (Piece(f"fact, {_line(rule.span, own)}", Role.REFERENCE),)
         case Derived(rule):
             return (Piece(_line(rule.span, own), Role.REFERENCE),)
         case Chosen() | NotChosen() | Disjunct():
-            return _unforced(node.reason, _line(node.reason.rule.span, own), holds=node.holds)
+            return _unforced(reason, _line(reason.rule.span, own), holds=holds)
+
+
+def words(node: Node, own: str) -> Phrase:
+    """Word what a node's line says of it, after its label; `own` names the case's source."""
+    match node.reason:
+        case Fact() | Derived() | Chosen() | NotChosen() | Disjunct():
+            return _founded(node.reason, own, holds=node.holds)
         case Aggregate(rule, _, _, _, value, guard) | Extremum(rule, _, _, _, value, guard):
             return (
                 Piece(f"aggregate, {_line(rule.span, own)}:", Role.REFERENCE),
@@ -415,6 +431,36 @@ def cited(reason: Reason) -> tuple[Rule, str] | None:
             return rule, ""
         case _:
             return None
+
+
+def cites(line: Line) -> tuple[Rule, str] | None:
+    """Name the rule a line of the tree cites, and its substitution if it binds anything."""
+    match line:
+        case Step(node):
+            return cited(node.reason)
+        case Also(_, support):
+            return cited(support)
+        case Again() | More():
+            return None
+
+
+def depict(line: Line, own: str) -> tuple[Mark, Phrase, Phrase]:
+    """Say how a line of the tree shows what it is: its mark, its label and its words.
+
+    The one place a view learns what a kind of line looks like; `own` names the case's source.
+    """
+    match line:
+        case Step(node):
+            return mark(node), label(node), words(node, own)
+        case Again(node):
+            return Mark.SHARED, *shared(node)
+        case Also(atom, support):
+            held = atom if isinstance(support, Fact) else support.instance
+            head = (Piece("also: ", Role.ASIDE), Piece(held, Role.EMPHASIS))
+            return _MARK_OF[type(support)], head, _founded(support, own, holds=True)
+        case More(count):
+            more = Piece(f"and {count} more alternative{'' if count == 1 else 's'}", Role.ASIDE)
+            return Mark.MORE, (more,), ()
 
 
 def answer_set(index: int, read: int | None, over: Range = Range.ALL) -> str:
@@ -657,7 +703,10 @@ def shows_why(question: Question, literal: Literal, found: Taken, over: Range) -
 
 EXPECTS_NONE: Final = "the program has this answer set, and the claim expects none"
 
-GUARANTEE: Final[Mapping[Minimality, str]] = {Minimality.NONE: "support is sound, not minimal"}
+GUARANTEE: Final[Mapping[Minimality, str]] = {
+    Minimality.NONE: "support is sound, not minimal",
+    Minimality.SHORTEST: "support is sound and of least depth",
+}
 """How an explanation's note words what it guarantees about its size."""
 
 

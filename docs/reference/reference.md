@@ -221,11 +221,14 @@ to the claim's cost beyond the optimum's. A priority that only `#maximize` write
 and those additions as gains, in the sign the program writes; a priority that both `#maximize` and
 `#minimize` (or `:~`) write shows clingo's minimized sums, and says so. Weak constraints that
 share a priority, weight and terms count once, as clingo counts them, and are quoted where the
-first is written. A refuted `@expect sat` shows its refutation. A search cut short shows what ended it. The block ends with
-`= note: support is sound, not minimal`. With `--icons` each line starts with a Nerd Font 3.5.1
+first is written. An atom that holds by other rule instances too, each by a derivation that does
+not rest on the atom, draws each as a line of its own beneath its reasons, `also: p :- b.` with the words its support would
+have (`line 3`, `fact, line 1`, `chosen, line 4 (1 chosen)`), and not expanded. Up to five are drawn;
+then `and N more alternatives` stands for the rest, which `--json` still lists. A refuted `@expect sat` shows its refutation. A search cut short shows what ended it. The block ends with
+`= note: support is sound and of least depth`. With `--icons` each line starts with a Nerd Font 3.5.1
 glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen, not chosen),
 `fa-code_fork` (a disjunct),
-`fa-ban` (absent, blocked), `md-sigma` (aggregate), `fa-calculator` (theory atom),
+`fa-plus_circle` (alternatives not drawn), `fa-ban` (absent, blocked), `md-sigma` (aggregate), `fa-calculator` (theory atom),
 `cod-references` (shown above, `^` without icons), `fa-ellipsis_h` (not expanded, `...`),
 `fa-balance_scale` (outranked) and `fa-eye` (the counterexample, or an answer set `why` or `ask`
 names).
@@ -580,7 +583,8 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Evidence` | why a claim fails: an `Explanation`, a `Refutation` or an `Outranked` |
 | `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, and `complete` when no node is `Unexpanded` |
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
-| `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, and its `children` by handle |
+| `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, its `children` by handle, and the `alternatives` an atom that holds also has, each a `Support`, unexpanded |
+| `Support` | a reason an atom holds by: `Fact`, `Derived`, `Chosen` or `Disjunct` |
 | `Handle` | a node's name, built from what it says: `1/p(a)`, `1/not p(a)`, and `1/not p(a)#r8(a)` for the instance of statement 8 with its variables' values `(a)`; `1/` is the counterexample's index |
 | `Reason` | why a node holds or not: one of the thirteen below |
 | `Fact` | holds: a fact, its `rule` |
@@ -598,7 +602,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Unexpanded` | the explanation stops here, at its `max_depth` |
 | `Unexplained` | a construct no reason covers yet; its `rule`, if any |
 | `Rule` | a statement of the source: its index, `span` and `text` |
-| `Minimality` | what an explanation promises: `NONE`, sound support that may not be minimal |
+| `Minimality` | what an explanation promises: `SHORTEST`, sound support of least depth, or `NONE`, sound support that may not be minimal, when a rule not read could support an atom that holds |
 | `Outranked` | literals some answer set holds, and `lacking` atoms it does not, and the objective ranks below the optimum: the costs by `priorities`, the first `priority` that differs, the `senses` of the priorities, the instances paid only by each side, and the `explanation` of why the optimum is not so |
 | `Paid` | a weak-constraint instance an answer set pays: its `rule`, `weight` (clingo's, so negated for a `#maximize`), `priority`, `terms`, `substitution` and whether it was `maximized` |
 | `Sense` | how a priority optimizes: `MINIMIZE`, `MAXIMIZE` (every statement there is a `#maximize`) or `MIXED` |

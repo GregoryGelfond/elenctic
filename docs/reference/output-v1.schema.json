@@ -1030,7 +1030,8 @@
         "minimality": {
           "type": "string",
           "enum": [
-            "none"
+            "none",
+            "shortest"
           ]
         },
         "max_depth": {
@@ -1244,7 +1245,8 @@
         "atom",
         "holds",
         "reason",
-        "children"
+        "children",
+        "alternatives"
       ],
       "properties": {
         "kind": {
@@ -1309,6 +1311,25 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/fact"
+              },
+              {
+                "$ref": "#/$defs/derived"
+              },
+              {
+                "$ref": "#/$defs/chosen"
+              },
+              {
+                "$ref": "#/$defs/disjunct"
+              }
+            ]
           }
         }
       },

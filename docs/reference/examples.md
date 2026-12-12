@@ -32,7 +32,7 @@ evidence: @cautious { access(ann,db) }
       suspended(ann) :- flagged(ann), not cleared(ann).  line 5
       flagged(ann)                  fact, line 4
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
 
 0/1 passed, 1 fail
 ```
@@ -66,7 +66,7 @@ why: { access(ann,db) }
       flagged(ann)                  fact, line 4
   not -access(ann,db)               no rule instance can derive it
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
   = note: one answer set shows both: nothing derives access(ann,db) or -access(ann,db) in it
 
 ```
@@ -113,7 +113,7 @@ evidence: @query no { reach(c), reach(d) }
   └── open(c,d) :- edge(c,d), not closed(c,d).  line 5
       edge(c,d)                     fact, line 2
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
 
 0/1 passed, 1 fail
 ```
@@ -245,7 +245,7 @@ evidence: @cautious optimal { ram(32) }
   not ram(32)                       no rule fires (1 candidate)
   └── 1 <= { ram(32); … } <= 1.     line 3: not chosen (1 of 1..1 chosen)
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
 
 0/1 passed, 1 fail
 ```
@@ -280,7 +280,7 @@ evidence: @query no { late }
   late :- &sum { s2 } >= 7.         line 5
   └── &sum { s2 } >= 7              the theory holds under { s2=7 }
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
 
 0/1 passed, 1 fail
 ```
@@ -411,7 +411,7 @@ evidence: @cautious { balanced }
       └── not team(ann)             no rule fires (1 candidate)
           2 <= { team(ann): cand(ann); … } <= 3.  line 4: not chosen (2 of 2..3 chosen)
   |
-  = note: support is sound, not minimal
+  = note: support is sound and of least depth
 
 0/1 passed, 1 fail
 ```

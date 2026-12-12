@@ -93,14 +93,23 @@ truth there, and an answer every answer set must give also by a refutation: no a
 explains its atom by the two rules below: present, or absent by default negation, whether or not
 its contrary holds. Which answer set is K-th depends on enumeration order too.
 
-**Presence is well-founded support; it is sound, not minimal.** An atom that holds gets one ground
+**Presence is well-founded support of least depth.** An atom that holds gets one ground
 rule instance whose body holds, each of whose positive atoms got its own before it, so the support
-has no cycle. Negative literals and comparisons are listed as the instance's conditions, not
+has no cycle. The depth of a derivation is its longest chain of positive body atoms, a fact's
+being 0 (the atoms an aggregate counts are positive body atoms); the instance is one whose
+derivation is the shallowest of all, the first written among those as shallow, so every atom's
+derivation in the tree is of least depth (`Minimality.SHORTEST`). Its size is not minimized:
+another derivation may use fewer instances. If a rule elenctic does not read could support an atom
+that holds, the depth is not proved least, and the explanation promises only soundness
+(`Minimality.NONE`). The other instances of the atom whose bodies hold, and whose derivations do
+not rest on the atom itself, are its alternatives, drawn as lines of their own beneath its reasons, each as the support it
+would be and not expanded; an
+instance that needs the atom, directly or through a loop, is none. Negative literals and comparisons are listed as the instance's conditions, not
 explained. An aggregate is evaluated as clingo evaluates it, over the distinct tuples of the
 elements whose condition holds: `#count` counts them, `#sum` and `#sum+` add the integer weights
 (`#sum+` the positive), and `#min` and `#max` take the least or greatest first term in clingo's
 order of terms (`#inf`, integers, then the other terms, `#sup`), `#sup` and `#inf` when none
-holds. Another support may be smaller; none is sought. `max_depth` bounds absences only;
+holds. `max_depth` bounds absences only;
 a support is shown in full.
 
 **Absence is complete over the candidates.** The candidates for an atom are the ground instances of
