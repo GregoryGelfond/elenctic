@@ -30,6 +30,7 @@ from elenctic.legend import (
     KEYS,
     NO_STEP,
     NOTHING_DEEPER,
+    OUTRANKED,
     PAID,
     PENDING,
     PRESSED,
@@ -1166,6 +1167,28 @@ def test_enter_on_an_answer_set_asks_why_and_escape_comes_back(
     assert titles == ["why: team(ann)", "ask: { team(ann) }"]
 
 
+def test_enter_on_an_optimal_answer_set_that_lacks_the_atom_asked_shows_it_outranked(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "optima.lp"
+    path.write_text(OPTIMA[0][0], encoding="utf-8")
+    _, view, style = viewed(monkeypatch, "ask", str(path), "b", "--over", "optimal")
+    seen: list[str] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        await pilot.press("j", "j", "enter")
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, Viewing)
+        seen.extend(_normal(painted(row, style)) for row in flat(screen.view.rows))
+
+    drive(view, style, act)
+    assert seen[0] == "why: b"
+    assert any(OUTRANKED in line for line in seen)
+
+
 def test_enter_on_an_answer_set_a_warrant_names_asks_why_under_its_assumptions(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1952,6 +1975,82 @@ SENSED = [
     (DUPLICATED, ["+2 at priority 0"]),
     (BOTH_MIXED, ["+1 at priority 2", "+3 at priority 2", "+1 at priority 1", "+3 at priority 1"]),
 ]
+
+
+OPTIMA = [
+    ("1 { a; b } 1. #minimize { 1 : a; 2 : b }.", "b"),
+    ("1 { a; b } 1. #minimize { 1 : a; 2 : b }.", "not a"),
+    ("1 { a; b } 1. #minimize { 1 : a; 2 : b }.", "a"),
+    ("1 { a; b } 1. #maximize { 3 : a; 2 : b }.", "b"),
+    ("1 { a; b } 1. #maximize { 3 : a }. #minimize { 1 : b }.", "b"),
+    ("1 { a; b } 1. #minimize { 1@2 : a; 1@2 : b }. #minimize { 1@1 : a; 4@1 : b }.", "b"),
+]
+
+
+def _over_the_optima(
+    tmp_path: Path, text: str, asked: str, *, answer_set: bool = True
+) -> tuple[str, ...]:
+    path = tmp_path / "optima.lp"
+    path.write_text(text, encoding="utf-8")
+    which = ("--answer-set", "1") if answer_set else ()
+    return ("why", str(path), asked, *which, "--over", "optimal")
+
+
+@pytest.mark.parametrize("answer_set", [True, False])
+@pytest.mark.parametrize("case", OPTIMA)
+def test_why_over_the_optima_has_the_tui_rows_of_the_text_views_lines(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    case: tuple[str, str],
+    *,
+    answer_set: bool,
+) -> None:
+    argv = _over_the_optima(tmp_path, *case, answer_set=answer_set)
+    code, view, style = viewed(monkeypatch, *argv)
+    capsys.readouterr()
+    assert main([*argv, "--format", "text"]) == code
+    assert follows_the_text_view(loaded(view), style, capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("answer_set", [True, False])
+def test_why_over_the_optima_ranks_an_outranked_atom_in_rows_the_pane_quotes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, answer_set: bool
+) -> None:
+    argv = _over_the_optima(tmp_path, OPTIMA[0][0], "b", answer_set=answer_set)
+    _, view, _ = viewed(monkeypatch, *argv)
+    rows = [each for each in flat(loaded(view)) if isinstance(each.about, outline.Paying)]
+    assert [plain(row.phrase) for row in rows if "priority 0" in plain(row.phrase)] != []
+    assert any(OUTRANKED in plain(row.phrase) for row in flat(view.rows))
+
+
+def test_the_rows_of_an_outranked_atoms_explanation_belong_to_the_block_that_deepens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, OPTIMA[0][0], "b"))
+    steps = [row.about for row in flat(view.evidence(0, 0)) if isinstance(row.about, outline.Step)]
+    assert steps
+    assert {each.block for each in steps} == {0}
+
+
+def test_plus_on_an_outranked_atom_explains_the_optimum_one_step_deeper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = "1 { a; b } 1. b :- c. { c }. #minimize { 1 : a; 2 : b }."
+    _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, text, "b"))
+    shallow = [plain(row.phrase) for row in flat(view.evidence(0, 0))]
+    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED))]
+    assert any(OUTRANKED in line for line in shallow)
+    assert len(deep) > len(shallow)
+
+
+@pytest.mark.parametrize("asked", ["b", "not a"])
+def test_plus_on_an_outranked_literal_keeps_the_ranking_whether_it_was_asked_held_or_negated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, asked: str
+) -> None:
+    _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, OPTIMA[0][0], asked))
+    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED))]
+    assert any(OUTRANKED in line for line in deep)
 
 
 def _weighed(tmp_path: Path, text: str) -> tuple[str, ...]:

@@ -209,6 +209,32 @@ def _payments(ranked: Paying, lines_of: Lines) -> list[Row]:
     return rows
 
 
+def outranking(  # noqa: PLR0913
+    outranked: Outranked,
+    glyphs: Glyphs,
+    lines_of: Lines,
+    block: int,
+    *,
+    own: str,
+    over: Range | None,
+) -> list[Row]:
+    """Build the rows of how the objective ranks the literals below the optimum, and why.
+
+    As the text view's: the optimum is one asked for `over` a range, else a counterexample.
+    """
+    rows = ranking_rows(outranked, glyphs, lines_of)
+    return rows + explained(outranked.explanation, glyphs, block, own=own, over=over)
+
+
+def ranking_rows(outranked: Outranked, glyphs: Glyphs, lines_of: Lines) -> list[Row]:
+    """Build the rows of how the objective ranks the literals below the optimum, and its weights."""
+    ranked = Paying(charges(outranked))
+    mark = _glyph(Mark.OUTRANKED, glyphs)
+    rows = [Row(mark, (Piece(OUTRANKED, Role.EMPHASIS),), about=ranked)]
+    rows += [Row((), phrase, about=ranked) for phrase in ranking(outranked)]
+    return rows + _payments(ranked, lines_of)
+
+
 def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> list[Row]:
     """Build the rows of a failed claim's evidence, under a heading naming it; none without any."""
     if finding.evidence is None:
@@ -219,12 +245,7 @@ def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> l
         case Explanation() as explanation:
             rows += explained(explanation, glyphs, block, own=own, over=None)
         case Outranked() as outranked:
-            ranked = Paying(charges(outranked))
-            mark = _glyph(Mark.OUTRANKED, glyphs)
-            rows.append(Row(mark, (Piece(OUTRANKED, Role.EMPHASIS),), about=ranked))
-            rows += [Row((), phrase, about=ranked) for phrase in ranking(outranked)]
-            rows += _payments(ranked, lines_of)
-            rows += explained(outranked.explanation, glyphs, block, own=own, over=None)
+            rows += outranking(outranked, glyphs, lines_of, block, own=own, over=None)
         case found:
             rows.append(Row((), unfound(found)))
     return rows
@@ -295,32 +316,43 @@ def entry(  # noqa: PLR0913
 
 
 def explaining(
-    result: Explanation | Refutation | Ended, glyphs: Glyphs, *, own: str, over: Range
-) -> list[Row]:
-    """Build the rows of what `why` found: its explanation, the block numbered 0, or why none."""
-    if isinstance(result, Explanation):
-        return explained(result, glyphs, 0, own=own, over=over)
-    return [Row((), unfound(result))]
-
-
-def why(
-    asked: str,
-    result: Explanation | Refutation | Ended,
+    result: Explanation | Outranked | Refutation | Ended,
     glyphs: Glyphs,
+    lines_of: Lines,
+    *,
+    own: str,
+    over: Range,
+) -> list[Row]:
+    """Build the rows of what `why` found, the block numbered 0: why it holds or not, or none."""
+    match result:
+        case Explanation():
+            return explained(result, glyphs, 0, own=own, over=over)
+        case Outranked():
+            return outranking(result, glyphs, lines_of, 0, own=own, over=over)
+        case _:
+            return [Row((), unfound(result))]
+
+
+def why(  # noqa: PLR0913
+    asked: str,
+    result: Explanation | Outranked | Refutation | Ended,
+    glyphs: Glyphs,
+    lines_of: Lines,
     *,
     own: str,
     over: Range,
 ) -> list[Row]:
     """Build the rows of what `why` found, beneath its heading: the atom `asked`, as written."""
-    below = explaining(result, glyphs, own=own, over=over)
+    below = explaining(result, glyphs, lines_of, own=own, over=over)
     return [Row((), heading(Role.NOTE, WHY, asked), children=below, about=Block(0))]
 
 
-def ask(
+def ask(  # noqa: PLR0913
     question: Question,
     query: All | Pattern,
     result: Answering | Warrant,
     glyphs: Glyphs,
+    lines_of: Lines,
     *,
     unknown: bool = False,
 ) -> list[Row]:
@@ -333,7 +365,7 @@ def ask(
     if isinstance(result, Warrant):
         instance = conjoined(result.query)
         top = Row((), heading(Role.NOTE, WHY, queried(instance)))
-        top.children = _warranting(question.source, instance, result, glyphs)
+        top.children = _warranting(question.source, instance, result, glyphs, lines_of)
         return [top]
     top = Row((), heading(Role.NOTE, ASK, queried(query)))
     if not isinstance(result, Answered):
@@ -360,7 +392,9 @@ def _answering(
     return rows
 
 
-def _warranting(source: str, query: All, warrant: Warrant, glyphs: Glyphs) -> list[Row]:
+def _warranting(
+    source: str, query: All, warrant: Warrant, glyphs: Glyphs, lines_of: Lines
+) -> list[Row]:
     """Build the rows of a warrant, as the text: each witness holds its derivation."""
     rows = [Row((), said(answering(warrant.answer)))]
     named = _named(query, warrant, warrant.taken(), glyphs)
@@ -370,6 +404,8 @@ def _warranting(source: str, query: All, warrant: Warrant, glyphs: Glyphs) -> li
     rows += [Row(*_answer_set(unreached(past, query), glyphs)) for past in warrant.unreached]
     kept = overturned(warrant)
     rows += [] if kept is None else [Row((), kept)]
+    if warrant.outranked is not None:
+        rows += ranking_rows(warrant.outranked, glyphs, lines_of)
     return rows + [Row((), note) for note in warranted(warrant, query)]
 
 

@@ -12,11 +12,11 @@ from typing import TypedDict, Unpack, overload
 
 from elenctic.determination import Range, Refutation
 from elenctic.engine import containment
-from elenctic.explanation import Counterexample, Explanation
+from elenctic.explanation import Counterexample, Explanation, Outranked
 from elenctic.gates import hidden_in, lacks_objective, theoretical
 from elenctic.literals import Literal, Scenario, Symbol
 from elenctic.program import Fault, Locus, Program
-from elenctic.query import Answered, AnswerMode, Query, Warrant, unanswerable
+from elenctic.query import Answered, AnswerMode, Not, Query, Warrant, unanswerable
 from elenctic.reader import read_solver
 from elenctic.report import Internal
 from elenctic.search import Interrupt, Limit, Limits
@@ -24,8 +24,9 @@ from elenctic.session import Session, session
 from elenctic.spans import Span, failure
 from elenctic.verdicts import Ended
 
-type Why = Explanation | Warrant | Refutation | Ended | Fault
-"""What `why` comes to: the explanation, or the warrant, or why there is none."""
+type Why = Explanation | Outranked | Warrant | Refutation | Ended | Fault
+"""What `why` comes to: the explanation, or the ranking that outranks what was asked, or the
+warrant, or why there is none."""
 type Ask = Answered | Refutation | Ended | Fault
 """What `ask` comes to: the answer, or why there is none."""
 
@@ -46,7 +47,7 @@ class WhyExit(IntEnum):
     def of(cls, result: Why | Internal) -> WhyExit:
         """Name the status a result exits with."""
         match result:
-            case Explanation() | Warrant():
+            case Explanation() | Outranked() | Warrant():
                 return cls.EXPLAINED
             case Ended():
                 return cls.ENDED
@@ -129,8 +130,8 @@ class _Warranted(_Searched, total=False):
 
 @overload
 def why(
-    program: Program, asked: Literal, *, index: int, **given: Unpack[_Searched]
-) -> Explanation | Refutation | Ended | Fault: ...
+    program: Program, asked: Literal | Not, *, index: int, **given: Unpack[_Searched]
+) -> Explanation | Outranked | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program, asked: Query, *, index: None = None, **given: Unpack[_Warranted]
@@ -155,12 +156,14 @@ def why(  # noqa: PLR0913
     Given no `index`, show what warrants the answer `asked` comes to as `ask` answers it in
     `mode`, or the answer of its binding to `values`, with its derivation in each witness. `over`
     counts all the answer sets or only the optima; `max_depth` bounds how many absences deep an
-    answer set is explained. Past the last one is a fault. An index of anything but a literal is
-    a `TypeError`. A Python script in the program is refused unless `allow_python`.
+    answer set is explained. Past the last one is a fault. An index of anything but a literal, or
+    its negation, is a `TypeError`. A Python script in the program is refused unless
+    `allow_python`.
+
+    Over the optima, a literal the answer set lacks, or a negation it falsifies, that a worse
+    answer set satisfies is `Outranked`, unless some optimum satisfies it too.
     """
-    if index is not None and not isinstance(asked, Literal):
-        message = "an answer set is explained for one ground literal"
-        raise TypeError(message)
+    inside = None if index is None else (index, _signed(asked))
     if (refused := _unanswerable(asked)) is not None:
         return refused
     session_ = _opened(
@@ -168,15 +171,48 @@ def why(  # noqa: PLR0913
     )
     if isinstance(session_, Fault):
         return session_
-    if index is None or not isinstance(asked, Literal):
+    if inside is None:
         answered = session_.answer(asked, scenario, over=over, mode=mode)
         return _noted(asked, session_, _warranted(session_, answered, values, scenario, max_depth))
-    found = session_.counterexample(index, scenario, over=over)
-    if found is None:
-        return _past(session_, index, scenario, over)
+    at, signed = inside
+    found = session_.counterexample(at, scenario, over=over)
     if not isinstance(found, Counterexample):
-        return found
-    return session_.explain((asked,), found, max_depth=max_depth)
+        return _past(session_, at, scenario, over) if found is None else found
+    if over is Range.OPTIMAL:
+        return _in_an_optimum(session_, signed, found, scenario, max_depth)
+    return session_.explain((signed[0],), found, max_depth=max_depth)
+
+
+def _signed(asked: Query) -> tuple[Literal, bool]:
+    """Read the ground literal an answer set is explained for, and whether it is asked to hold."""
+    match asked:
+        case Literal():
+            return asked, True
+        case Not(Literal() as part):
+            return part, False
+        case _:
+            message = "an answer set is explained for one ground literal, or its negation"
+            raise TypeError(message)
+
+
+def _in_an_optimum(
+    session_: Session,
+    signed: tuple[Literal, bool],
+    found: Counterexample,
+    scenario: Scenario,
+    max_depth: int | Limit,
+) -> Explanation | Outranked | Ended:
+    """Explain the literal in the optimum `found`; where it fails it, how it is outranked."""
+    atom, holds = signed
+    if (atom in found.answer_set.atoms) is not holds:
+        wanted, none = frozenset({atom}), frozenset[Literal]()
+        held, lacking = (wanted, none) if holds else (none, wanted)
+        ranked = session_.outrank(
+            held, scenario, lacking=lacking, against=found, max_depth=max_depth
+        )
+        if ranked is not None:
+            return ranked
+    return session_.explain((atom,), found, max_depth=max_depth)
 
 
 def _warranted(

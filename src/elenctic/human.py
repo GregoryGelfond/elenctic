@@ -14,7 +14,7 @@ from elenctic.about import Package, Solvers
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
 from elenctic.evidence_view import ask_lines, evidence_lines, warrant_lines, why_lines
-from elenctic.explanation import Explanation
+from elenctic.explanation import Explanation, Outranked
 from elenctic.inquiry import Ask
 from elenctic.legend import (
     COPYRIGHT,
@@ -333,7 +333,7 @@ def refused(
 def render_why(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Refutation | Ended | Fault | Internal,
+    result: Explanation | Outranked | Refutation | Ended | Fault | Internal,
     presentation: Presentation,
     *,
     form: Format = Format.FULL,
@@ -344,7 +344,8 @@ def render_why(  # noqa: PLR0913
     """Write what `why` found, headed by what was `asked`, or why it could not look."""
     if isinstance(result, Fault | Internal):
         return refused(result, presentation, form=form, source=source, text=text)
-    shown = why_lines(source, asked, result, presentation.stdout, spans=spans, over=over)
+    lines_of = source_lines(text if isinstance(text, str) else None)
+    shown = why_lines(source, asked, result, presentation.stdout, lines_of, spans=spans, over=over)
     return Rendered(_lines(shown), "")
 
 
@@ -368,7 +369,8 @@ def render_ask(  # noqa: PLR0913
         line for each in lints for line in _diagnostic_lines(each, None, presentation.stderr, form)
     ]
     if isinstance(result, Warrant):
-        shown = warrant_lines(question.source, result, style, spans=spans)
+        lines_of = source_lines(text if isinstance(text, str) else None)
+        shown = warrant_lines(question.source, result, style, lines_of, spans=spans)
     else:
         shown = ask_lines(question, query, result, style, unknown=unknown)
     return Rendered(_lines(shown), _lines(noted))

@@ -7,6 +7,13 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `why --over optimal` says when the objective is why the optima lack an atom, or hold the atom
+  of a `not`: `why LITERAL --answer-set K` shows an `Outranked` result, as `test` does, in place
+  of the explanation, over the K-th optimal answer set, unless another optimum gives the literal
+  too; `why QUERY` of one literal, or of `not` and a literal, shows its ranking after its
+  witnesses. `why(…, index=k)` takes `Not(literal)`, `Outranked` is a result of it, `Outranked.lacking`
+  lists the atoms a ranking wants absent, `Warrant.outranked` holds the ranking of a warrant, and
+  `Session.outrank` takes `lacking` and `against`. In the text and the TUI alike, and in `--json`.
 - `Sense`, `Outranked.senses` and `Paid.maximized`: which way each priority optimizes, and
   whether a weak constraint was written as a `#maximize`. In `--json` they are `senses` and
   `maximized`; weights and costs there stay clingo's minimized sums.

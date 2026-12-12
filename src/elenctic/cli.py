@@ -22,7 +22,7 @@ from elenctic.about import VersionExit, package
 from elenctic.check import check
 from elenctic.determination import Range, Refutation, Truncation, option
 from elenctic.engine import common_root, held_root, loaded_libraries, shared_root
-from elenctic.explanation import Explanation
+from elenctic.explanation import Explanation, Outranked
 from elenctic.human import (
     Argument,
     Format,
@@ -53,7 +53,7 @@ from elenctic.presentation import (
 )
 from elenctic.program import Fault, Locus, Program, regular_text
 from elenctic.queries import read_query
-from elenctic.query import All, Answered, AnswerMode, Warrant, instance_of, variables_of
+from elenctic.query import All, Answered, AnswerMode, Not, Warrant, instance_of, variables_of
 from elenctic.reader import suggestion
 from elenctic.report import Entry, Exit, Internal, Run
 from elenctic.search import Interrupt, Limit, Limits
@@ -1136,14 +1136,15 @@ def _explain(
     explained = _Explaining(
         program, root, scenario, arguments.over, _searching(arguments), arguments.allow_python
     )
-    result = explained(atom, arguments.answer_set, arguments.max_depth)
+    wanted = Not(atom) if negated else atom
+    result = explained(wanted, arguments.answer_set, arguments.max_depth)
     outcome = WhyExit.of(result)
     if arguments.view is View.JSON:
         sys.stdout.write(_inquiry_json("why", result, outcome, arguments))
         return outcome
     source, asked = str(arguments.path), signed(atom, negated=negated)
     if arguments.view is View.TUI and not isinstance(result, Fault | Internal):
-        deeper = partial(explained, atom, arguments.answer_set)
+        deeper = partial(explained, wanted, arguments.answer_set)
         _why_view(arguments, presentation, explained, _Found(asked, result, deeper))
         return outcome
     form, spans, over = arguments.form, arguments.spans, arguments.over
@@ -1169,9 +1170,9 @@ class _Explaining:
     allow_python: bool
 
     def __call__(
-        self, literal: Literal, index: int, depth: int | Limit
-    ) -> Explanation | Refutation | Ended | Fault | Internal:
-        """Explain `literal` in the `index`-th answer set, `depth` absences deep."""
+        self, literal: Literal | Not, index: int, depth: int | Limit
+    ) -> Explanation | Outranked | Refutation | Ended | Fault | Internal:
+        """Explain `literal`, or its negation, in the `index`-th answer set, `depth` deep."""
         limits, interrupt = self.searching
         try:
             return _optioned(
@@ -1315,8 +1316,8 @@ class _Found:
     """What `why` found for what was `asked`, and how to explain it `deeper`."""
 
     asked: str
-    result: Explanation | Refutation | Ended
-    deeper: Callable[[int | Limit], Explanation | Refutation | Ended | Fault | Internal]
+    result: Explanation | Outranked | Refutation | Ended
+    deeper: Callable[[int | Limit], Explanation | Outranked | Refutation | Ended | Fault | Internal]
 
 
 def _why_view(

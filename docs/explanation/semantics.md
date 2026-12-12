@@ -112,7 +112,8 @@ stopped there.
 holds, the evidence compares the optimum with the best answer set under the literals, priority by
 priority, and names the weak-constraint instances each pays and the other does not. When no answer
 set holds the literals, or the best that does is optimal too, the evidence is the absence of the
-literals from the optimum.
+literals from the optimum. `why --over optimal` makes the same comparison for an atom, or for the
+negation of one that every optimum holds, and the optimum it explains is the one it was asked in.
 
 **Every view renders one representation.** The text and JSON views, and any later one, show the
 same model, and each mark, style, word and order comes from one legend; a view decides only where

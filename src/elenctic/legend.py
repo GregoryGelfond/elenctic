@@ -774,12 +774,19 @@ _CELL: Final = 12
 """The width of a column of the table of costs."""
 
 
+def sought(outranked: Outranked) -> str:
+    """Name what an objective outranks: the literals that must hold, then those that must not."""
+    held = map(str, listed(outranked.literals) or ())
+    lacked = (f"not {each}" for each in listed(outranked.lacking) or ())
+    return ", ".join((*held, *lacked))
+
+
 def ranking(outranked: Outranked) -> tuple[Phrase, ...]:
-    """Word how the objective ranks the literals: that they are possible, then the costs compared.
+    """Word how the objective ranks what is sought: that it is possible, then the costs compared.
 
     The costs are a table: one column per priority, the one they first differ at in color.
     """
-    literals = ", ".join(map(str, listed(outranked.literals) or ()))
+    literals = sought(outranked)
     pad = len(assuming(literals)) + 2
     cells = "".join(f"{priority(p):>{_CELL}}" for p in outranked.priorities)
 
