@@ -105,7 +105,7 @@ and needs no other tag; theory atoms under clingo, and a clingcon theory objecti
 | Option | Meaning |
 |---|---|
 | `--over all\|optimal` | all the answer sets (default), or only the optimal ones; refused (`FAULT`, 2) for a program with no objective, as an optimal claim is |
-| `--answer-set K` | `why`: explain `QUERY` in the K-th answer set, counted from 1 among those `--over` reads, rather than warrant its answer |
+| `--answer-set K\|all` | `why`: explain `QUERY` in the K-th answer set, counted from 1 among those `--over` reads, or in each with `all`, rather than warrant its answer; given no `QUERY`, the atoms the answer set shows |
 | `--assuming L,…` | `why`: literals assumed, `p` or `not p`, as `assuming { … }` writes them |
 | `--max-depth N\|all`, `--spans` | `why`: as for `explain`, for each tree it draws |
 | `--mode default\|cautious\|brave` | `ask`, and `why` without `--answer-set`: how the query is answered ([Semantics](../explanation/semantics.md)); default, the Gelfond–Kahl three-valued semantics |
@@ -113,6 +113,15 @@ and needs no other tag; theory atoms under clingo, and a clingcon theory objecti
 | `--unknown` | `ask`: write the bindings whose answer is `unknown` too, not only their count; refused for a query without variables, and with `--mode cautious` or `brave`, which answer none `unknown` |
 
 `--mode` and `--binding` with `--answer-set`, where they do nothing, are refused.
+
+`why PATH --answer-set K` with no `QUERY` explains each atom the answer set shows, as `#show`
+selects them: every atom when the program has no `#show`, none after `#show.` (the text says
+`the answer set shows no atom`); a shown term that is no atom of the answer set, as
+`#show f(1) : a.` shows, is not explained. `--answer-set all` explains in each answer set the
+search reads, in its order; a search cut short by `--max-answer-sets` or `--max-seconds` shows
+what it read, says what cut it, and exits `ENDED` (1). `0` and negative indices are a usage
+error; `why PATH` with neither `QUERY` nor `--answer-set` is refused (`FAULT`, 2). Text,
+JSON, Mermaid (a subgraph for each answer set) and the interactive view show the same.
 
 `repl` is reserved: it writes a note on stderr and exits `FAULT` (2). `--color` and `--icons`
 apply to every command.
@@ -432,6 +441,8 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | What shows an answer `Session.answer` gave, or one binding's? | `Session.warrant(answered, values, scenario, max_depth=…)` | a `Warrant`: its witnesses, each with its derivation, and for an answer that needs every answer set, over all of them, the `Refutation` of the program kept to those that would overturn it; or `Ended` |
 | Why does an atom hold, or not, in an answer set? | `session(program).explain(literals, counterexample)` | an `Explanation` |
 | Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), the `Refutation`, `Ended`, or a `Fault` |
+| The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one |
+| Which are all the answer sets, of all or of the optima? | `Session.counterexamples(scenario, over=range)` | each `Counterexample`, and the `Truncation` that cut the search, if any; the `Refutation`; or `Ended` |
 | What warrants the answer a query comes to, or one binding's? | `why(program, query, values=…, mode=…, max_depth=…)` | a `Warrant`, the `Refutation`, `Ended`, or a `Fault` |
 | What does a query come to over a program's answer sets? | `ask(program, query, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
 | How does the objective rank some literals, and the absence of others? | `Session.outrank(literals, scenario, lacking=…, against=…)` | `Outranked`, `Ended`, or `None` |
@@ -557,9 +568,10 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | Name | What it is |
 |---|---|
 | `check` | check the contract written in a program: a `Report`, or `None` if it carries none |
-| `why` | warrant the answer a query comes to, or, given an `index`, explain an atom in one answer set of a program, opened as `check` opens it |
+| `why` | warrant the answer a query comes to, or, given an `index`, explain an atom, or the atoms shown, in one answer set of a program, or each, opened as `check` opens it |
+| `Index` | what an index may be besides a number: `EVERY` answer set the search reads |
 | `ask` | answer a query over the answer sets of a program, opened as `check` opens it |
-| `Why` | what `why` comes to: `Explanation \| Outranked \| Warrant \| Refutation \| Ended \| Fault` |
+| `Why` | what `why` comes to: `Explanation \| Outranked \| Explanations \| Warrant \| Refutation \| Ended \| Fault` |
 | `Ask` | what `ask` comes to: `Answered \| Refutation \| Ended \| Fault` |
 | `WhyExit` | the status `why` exits with, named by `WhyExit.of(result)`; an `Internal` failure is 3 |
 | `AskExit` | the status `ask` exits with, named by `AskExit.of(result)`; an `Internal` failure is 3 |
@@ -590,10 +602,11 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | Name | What it is |
 |---|---|
 | `session` | ground a program for a `Solver` into a `Session`, or a `Fault` saying why not |
-| `Session` | a `Grounded` that can explain what it finds: `counterexample`, `answer`, `warrant`, `explain`, `outrank`, `evidence` |
+| `Session` | a `Grounded` that can explain what it finds: `counterexample`, `counterexamples`, `answer`, `warrant`, `explain`, `outrank`, `evidence` |
 | `evidenced` | a `Report` with the `evidence` of each failed finding, or a `Fault` |
 | `Evidence` | why a claim fails: an `Explanation`, a `Refutation` or an `Outranked` |
 | `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, and `complete` when no node is `Unexpanded` |
+| `Explanations` | the `Explanation` or `Outranked` of `each` answer set the search read, in order, and the `Truncation` that `cut` it, if any |
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
 | `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, its `children` by handle, and the `alternatives` an atom that holds also has, each a `Support`, unexpanded |
 | `Support` | a reason an atom holds by: `Fact`, `Derived`, `Chosen` or `Disjunct` |

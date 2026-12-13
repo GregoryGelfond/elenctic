@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from typing import Final
 
 from elenctic.branches import Also, Step
+from elenctic.determination import Range
 from elenctic.diagram import Shown, diagram
-from elenctic.explanation import Explanation, Outranked
-from elenctic.legend import Mark, conjoined, depict, taken
+from elenctic.explanation import Explanation, Explanations, Outranked
+from elenctic.legend import Mark, conjoined, counterexample, depict, taken
 from elenctic.paint import plain
 from elenctic.query import Warrant
 from elenctic.report import Run
@@ -47,10 +48,17 @@ def explained(found: object) -> Explanation | None:
             return None
 
 
-def of_answer_set(asked: str, found: object, source: str) -> list[Drawing]:
-    """Name what was drawn of one answer set, if it found an explanation: under what was asked."""
-    explanation = explained(found)
-    return [] if explanation is None else [Drawing(asked, explanation, source)]
+def of_answer_set(asked: str, found: object, source: str, over: Range) -> list[Drawing]:
+    """Name what was drawn of each answer set explained: what was asked, in the answer set.
+
+    An explanation of no root, of an answer set that shows nothing, has nothing to draw.
+    """
+    each = found.each if isinstance(found, Explanations) else (found,)
+    drawn = [one for one in map(explained, each) if one is not None and one.roots]
+    return [
+        Drawing(f"{asked} in {plain(counterexample(one.counterexample, over))}", one, source)
+        for one in drawn
+    ]
 
 
 def of_warrant(warrant: Warrant, source: str) -> list[Drawing]:

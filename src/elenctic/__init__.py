@@ -52,6 +52,7 @@ from elenctic.explanation import (
     Disjunct,
     Evidence,
     Explanation,
+    Explanations,
     Extremum,
     Fact,
     Handle,
@@ -74,7 +75,7 @@ from elenctic.explanation import (
 from elenctic.extension import Extension
 from elenctic.facts import Facts, Shown
 from elenctic.grounded import Grounded
-from elenctic.inquiry import Ask, AskExit, Why, WhyExit, ask, why
+from elenctic.inquiry import Ask, AskExit, Index, Why, WhyExit, ask, why
 from elenctic.judge import Found, judge
 from elenctic.literals import (
     Assumption,
@@ -164,6 +165,7 @@ __all__ = [
     "Evidence",
     "Exhausted",
     "Explanation",
+    "Explanations",
     "Extension",
     "Extremum",
     "Fact",
@@ -176,6 +178,7 @@ __all__ = [
     "Inconclusive",
     "Inconsistent",
     "Incumbent",
+    "Index",
     "Internal",
     "Interrupt",
     "IrregularFileError",

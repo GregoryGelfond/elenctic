@@ -12,12 +12,11 @@ from typing import Final, cast
 from elenctic.branches import Branch, Line, grow
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Explanations, Outranked
 from elenctic.legend import (
     ASK,
     EVIDENCE,
     EVIDENCE_HEADING,
-    EXPECTS_NONE,
     OUTRANKED,
     WHY,
     Mark,
@@ -36,6 +35,7 @@ from elenctic.legend import (
     overturned,
     paying,
     ranking,
+    rootless,
     said,
     shows_why,
     streamed,
@@ -164,7 +164,7 @@ def explanation_lines(
     found = counterexample(explanation.counterexample, over)
     lines = [pen.answer_set(found), pen.margin("  |")]
     if not explanation.roots:
-        lines.append(f"  {pen(Role.ASIDE, EXPECTS_NONE)}")
+        lines.append(f"  {pen(Role.ASIDE, rootless(over))}")
     lines += _tree(pen, explanation, spans=spans, own=own)
     notes = list(map(pen.line, guaranteed(explanation)))
     return [*lines, pen.margin("  |"), *notes] if notes else lines
@@ -226,7 +226,7 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
 def why_lines(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Outranked | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Refutation | Ended,
     style: Style,
     lines_of: Lines,
     *,
@@ -235,19 +235,39 @@ def why_lines(  # noqa: PLR0913
 ) -> list[str]:
     """Write the block that shows why an atom holds, or not, in the answer set asked for.
 
-    It is headed by what was `asked`, as it was written: the atom, `not` kept, or the query that
-    has no warrant.
+    It is headed by what was `asked`, as it was written: the atom, `not` kept, the atoms an
+    answer set shows, or the query that has no warrant. Asked of every answer set, it shows each
+    in turn, then what cut the search short, if anything did.
     """
     pen = _Pen(style)
     lines = pen.heading(Role.NOTE, WHY, asked, source)
     match result:
-        case Explanation():
-            lines += explanation_lines(result, style, spans=spans, own=source, over=over)
-        case Outranked():
-            lines += outranked_lines(result, style, lines_of, spans=spans, own=source, over=over)
+        case Explanation() | Outranked():
+            lines += _answered(result, style, lines_of, spans=spans, own=source, over=over)
+        case Explanations():
+            for at, each in enumerate(result.each):
+                lines += [pen.margin("  |")] if at else []
+                lines += _answered(each, style, lines_of, spans=spans, own=source, over=over)
+            if result.cut is not None:
+                lines += [pen.margin("  |"), pen.line(unfound(Ended(result.cut)))]
         case _:
             lines.append(pen.line(unfound(result)))
     return [*lines, ""]
+
+
+def _answered(  # noqa: PLR0913
+    result: Explanation | Outranked,
+    style: Style,
+    lines_of: Lines,
+    *,
+    spans: bool,
+    own: str,
+    over: Range,
+) -> list[str]:
+    """Write why the roots hold, or not, in one answer set, or how the objective outranks them."""
+    if isinstance(result, Outranked):
+        return outranked_lines(result, style, lines_of, spans=spans, own=own, over=over)
+    return explanation_lines(result, style, spans=spans, own=own, over=over)
 
 
 def ask_lines(

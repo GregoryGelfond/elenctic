@@ -360,6 +360,24 @@ class Session(Grounded):
             return Counterexample(found.sets[index - 1], index, found.read)
         return None if found.read is not None else Ended(Truncation(found.conclusion))
 
+    def counterexamples(
+        self, scenario: Scenario = frozenset(), *, over: Range = Range.ALL
+    ) -> tuple[tuple[Counterexample, ...], Truncation | None] | Refutation | Ended:
+        """Find every answer set the search reads under `scenario`, of all or the optima.
+
+        Each is numbered as `counterexample` numbers it; with them, what cut the search short, if
+        anything did. The refutation when there is none; `Ended` when the search read none.
+        """
+        if over is Range.OPTIMAL:
+            found = self._optimal(scenario)
+        else:
+            found = self._reach(scenario, lambda _at, _answer_set: False)
+        if not isinstance(found, _Reading):
+            return found
+        cut = found.conclusion if isinstance(found.conclusion, Truncation) else None
+        read = tuple(Counterexample(each, at, found.read) for at, each in enumerate(found.sets, 1))
+        return read, cut
+
     def answer(
         self,
         query: Query,

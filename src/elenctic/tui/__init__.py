@@ -8,7 +8,7 @@ from collections.abc import Callable
 from itertools import count
 
 from elenctic.determination import Range
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Explanations, Outranked
 from elenctic.legend import ASK, WHY, Question, tally, titled
 from elenctic.literals import Literal
 from elenctic.patterns import Pattern
@@ -25,7 +25,7 @@ from elenctic.verdicts import Finding
 type Depth = int | Limit
 type Evidenced = Callable[[Entry, Finding, Depth], Finding | Fault | Internal]
 """Find a failed claim's evidence at a depth, or say why it cannot be found."""
-type Found = Explanation | Outranked | outline.Unfound
+type Found = Explanation | Outranked | Explanations | outline.Unfound
 """What `why` finds for an atom: its explanation, how an objective outranks it, or why neither."""
 type Explained = Callable[[Depth], Found | Fault | Internal]
 """Find why an atom holds, or not, at a depth, or say why there is nothing to explain."""
@@ -119,7 +119,7 @@ def ask_view(  # noqa: PLR0913
     over: Range,
     lines_of: Lines,
     diagnosed: Diagnosed,
-    why_of: Callable[[Literal | Not, int, Depth], Found | Fault | Internal],
+    why_of: Callable[[Literal | Not | None, int, Depth], Found | Fault | Internal],
     max_depth: Depth,
     text: str | None,
     unknown: bool = False,
