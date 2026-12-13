@@ -809,13 +809,8 @@ class Session(Grounded):
         self, query: Query, truth: Truth, held: Held, scenario: Scenario
     ) -> Refutation | Ended:
         """Refute the program kept to the answer sets where `query` lacks `truth`, or has it."""
-        head = f"{self._prefix}_holds"
-        rules = [
-            f"{head} :- {', '.join(body)}." if body else f"{head}." for body in bodies(query, truth)
-        ]
-        rules.append(f":- {head}." if held is Held.EVERYWHERE else f":- not {head}.")
         limits = replace(self.limits, max_answer_sets=1)
-        match self._apart("\n".join(rules)).solve(
+        match self._apart(_overturning(self._prefix, query, truth, held)).solve(
             scenario, limits=limits, interrupt=self.interrupt
         ):
             case Inconclusive(cut):
@@ -955,6 +950,16 @@ class Session(Grounded):
                     roots, Counterexample(answer_set, at, read), max_depth=max_depth
                 )
         return None
+
+
+def _overturning(prefix: str, query: Query, truth: Truth, held: Held) -> str:
+    """Write the rules that keep the answer sets where `query` lacks `truth`, or has it."""
+    head = f"{prefix}_holds"
+    rules = [
+        f"{head} :- {', '.join(body)}." if body else f"{head}." for body in bodies(query, truth)
+    ]
+    rules.append(f":- {head}." if held is Held.EVERYWHERE else f":- not {head}.")
+    return "\n".join(rules)
 
 
 def _bound(answers: Answers, values: tuple[Symbol, ...], cut: Truncation | None) -> Bound | Ended:
