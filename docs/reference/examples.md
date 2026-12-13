@@ -374,6 +374,46 @@ docs/examples/optimum.lp — PASS
 
 Exit code 0.
 
+## `orders.lp`
+
+```
+% Orders are packed once paid, labelled once packed, and shipped once packed and labelled.
+% The labelling rule was loosened to label rush orders straight away, so the unpaid o2 should not ship.
+order(o1;o2). paid(o1). rush(o2).
+packed(O) :- order(O), paid(O).
+labelled(O) :- packed(O).
+labelled(O) :- order(O), rush(O).
+shipped(O) :- packed(O), labelled(O).
+shipped(O) :- labelled(O), rush(O).
+#show order/1. #show shipped/1.
+% @expect sat
+% @query no { shipped(o2) }
+```
+
+```
+$ elenctic explain -v docs/examples/orders.lp
+docs/examples/orders.lp — FAIL
+  [PASS] @expect sat (line 10): an answer set exists
+  [FAIL] @query no { shipped(o2) } (line 11): no expected, answer is yes
+
+evidence: @query no { shipped(o2) }
+ --> docs/examples/orders.lp:11:3
+  |
+  = counterexample: answer set 1 of 1: { order(o1), order(o2), shipped(o1), shipped(o2) }
+  |
+  shipped(o2) :- labelled(o2), rush(o2).  line 8
+  ├── labelled(o2) :- order(o2), rush(o2).  line 6
+  │   ├── order(o2)                 fact, line 3
+  │   └── rush(o2)                  fact, line 3
+  └── rush(o2)                      fact, line 3
+  |
+  = note: support is sound and of least depth
+
+0/1 passed, 1 fail
+```
+
+Exit code 1.
+
 ## `team.lp`
 
 ```

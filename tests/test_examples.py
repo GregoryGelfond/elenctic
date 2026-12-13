@@ -13,6 +13,7 @@ EXIT_CODES = {
     "no-objective.lp": 2,
     "optimum-wrong.lp": 1,
     "optimum.lp": 0,
+    "orders.lp": 1,
     "team.lp": 1,
     "theory-atoms.lp": 2,
     "why-not.lp": 1,

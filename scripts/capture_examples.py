@@ -10,7 +10,7 @@ from elenctic.cli import main
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "docs" / "examples"
 TARGET = ROOT / "docs" / "reference" / "examples.md"
-EXPLAINED = frozenset({"absent.lp", "chain.lp", "laptop.lp", "late.lp", "team.lp"})
+EXPLAINED = frozenset({"absent.lp", "chain.lp", "laptop.lp", "late.lp", "orders.lp", "team.lp"})
 """The examples shown with `explain`, which adds the evidence for each failed claim."""
 ASKED = {"absent.lp": {"ask": "access(U,R)", "why": "access(ann,db)"}}
 """The query an example is asked by `ask`, and the one by `why`."""
