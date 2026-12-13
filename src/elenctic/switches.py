@@ -5,6 +5,9 @@ switch: an atom that holds where the instance rules the answer set out. The cons
 a rule that derives its switch, and the choice to one without its bounds; assuming every switch
 false keeps the answer sets as they were, and a core of those assumptions names the instances to
 blame. Constraints over theory atoms, and choices bounded by `!=`, are left as written.
+
+The program's own objective gives way to a correction's: the fewest constraints switched on, at
+priority 2, then the fewest instances, at priority 1.
 """
 
 from collections.abc import Sequence
@@ -78,6 +81,8 @@ def switch(statements: Sequence[AST], source: Source, reading: Reading) -> Switc
     """Switch each constraint and bounded choice of the statements, naming as `reading` does."""
     switching = Switching()
     for index, statement in enumerate(statements):
+        if tree.kind(statement) is ASTType.Minimize:
+            continue
         pieces = statement.unpool() if tree.kind(statement) is ASTType.Rule else []
         found = [(piece, _switchable(piece)) for piece in pieces]
         if all(guards is None for _, guards in found):
@@ -107,6 +112,9 @@ def _switch(switching: Switching, reading: Reading, switch: Switch) -> None:
     located.location = tree.location(switch.piece)
     switching.bodies.append(located)
     switching.grounded.append(located)
+    on = f"{reading.switch}({key},_)"
+    switching.grounded.append(_rule(f":~ {on}. [1@2,{switch.rule.statement}]"))
+    switching.grounded.append(_rule(f":~ {on}. [1@1,{key}]"))
     head = tree.child(switch.piece, "head")
     if not switch.guards:
         switching.grounded.append(_rule(f"{reading.switch}({key},()) :- {holds}."))

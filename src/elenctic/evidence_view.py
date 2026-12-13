@@ -15,6 +15,7 @@ from elenctic.display import legible
 from elenctic.explanation import (
     Blamed,
     Contradiction,
+    Correction,
     Explanation,
     Explanations,
     Outranked,
@@ -22,6 +23,8 @@ from elenctic.explanation import (
 )
 from elenctic.legend import (
     ASK,
+    BLAMED,
+    DROPPED,
     EVIDENCE,
     EVIDENCE_HEADING,
     OUTRANKED,
@@ -35,12 +38,15 @@ from elenctic.legend import (
     charges,
     cites,
     conjoined,
+    corrected_above,
+    correcting,
     counterexample,
     cut_short,
     depict,
     guaranteed,
     heading,
     helped,
+    instance,
     overturned,
     paying,
     ranking,
@@ -224,7 +230,10 @@ def contradiction_lines(
     pen = _Pen(style)
     refuted, blame = blaming(contradiction)
     lines = [pen.line(refuted), pen.margin("  |"), pen.line(blame)]
-    return lines + _blamed_lines(pen, contradiction.constraints, spans=spans, own=own)
+    lines += _blamed_lines(pen, contradiction.constraints, spans=spans, own=own)
+    return lines + _correction_lines(
+        pen, contradiction.correction, contradiction.constraints, spans=spans, own=own
+    )
 
 
 def ruled_out_lines(ruled: RuledOut, style: Style, *, spans: bool, own: str) -> list[str]:
@@ -234,16 +243,59 @@ def ruled_out_lines(ruled: RuledOut, style: Style, *, spans: bool, own: str) -> 
     """
     pen = _Pen(style)
     lines = [pen.line(ruling_out(ruled))]
-    return lines + _blamed_lines(pen, ruled.constraints, spans=spans, own=own)
+    lines += _blamed_lines(pen, ruled.constraints, spans=spans, own=own)
+    return lines + _correction_lines(pen, ruled.correction, ruled.constraints, spans=spans, own=own)
+
+
+def same_instances(left: tuple[Blamed, ...], right: tuple[Blamed, ...]) -> bool:
+    """Say whether two lists name the same instances, each by its rule and binding."""
+    unmatched = [instance(each) for each in right]
+    for each in map(instance, left):
+        if each not in unmatched:
+            return False
+        unmatched.remove(each)
+    return not unmatched
+
+
+def _correction_lines(
+    pen: _Pen,
+    correction: Correction | None,
+    blamed: tuple[Blamed, ...],
+    *,
+    spans: bool,
+    own: str,
+) -> list[str]:
+    """Write what to drop for an answer set, without repeating what the instances blamed showed.
+
+    When the correction is those same instances, one line says so. Otherwise each instance is
+    listed; one whose body was explained where it was blamed keeps its line and points there,
+    and only the others show why their bodies hold.
+    """
+    above = [instance(each) for each in blamed if each.explanation is not None]
+    same = correction is not None and same_instances(correction.constraints, blamed)
+    lines = [pen.margin("  |"), pen.line(correcting(correction, same=same))]
+    if correction is None or same:
+        return lines
+    for each in correction.constraints:
+        if instance(each) in above:
+            lines += [pen.line(phrase) for phrase in corrected_above(each)]
+        else:
+            lines += _blamed_lines(pen, (each,), spans=spans, own=own, without=DROPPED)
+    return lines
 
 
 def _blamed_lines(
-    pen: _Pen, constraints: tuple[Blamed, ...], *, spans: bool, own: str
+    pen: _Pen,
+    constraints: tuple[Blamed, ...],
+    *,
+    spans: bool,
+    own: str,
+    without: str = BLAMED,
 ) -> list[str]:
     """Write each blamed instance, and beneath it why its body holds where it fires, if shown."""
     lines: list[str] = []
     for each in constraints:
-        lines += [pen.line(phrase) for phrase in blamed(each)]
+        lines += [pen.line(phrase) for phrase in blamed(each, without)]
         if each.explanation is not None:
             lines += [f"    {line}" for line in _tree(pen, each.explanation, spans=spans, own=own)]
     return lines

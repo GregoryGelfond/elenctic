@@ -357,7 +357,8 @@ class Blamed:
 
     It is `rule` under `substitution`, written as its `instance`. A choice has its `bounds`. The
     `explanation` says why its body holds in an answer set of the program without the constraints
-    blamed, where it fires: `None` when there is none such, or it does not fire there.
+    blamed, or dropped, with it, where it fires: `None` when there is none such, or it does not
+    fire there.
     """
 
     rule: Rule
@@ -368,16 +369,31 @@ class Blamed:
 
 
 @dataclass(frozen=True, slots=True)
+class Correction:
+    """Constraint and choice-bound instances that, dropped together, leave an answer set.
+
+    No other such set comes from fewer constraints, or from as many with fewer instances, when
+    `optimal`; the search was cut before it could show that, otherwise. The program's own objective
+    plays no part. Each is explained where it fires, in the answer set dropping them leaves.
+    """
+
+    constraints: tuple[Blamed, ...]
+    optimal: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class Contradiction:
     """No answer set exists, as `refutation` says, and these `constraints` together are to blame.
 
     Without any one of them some answer set exists, when `minimal`; the search was cut before it
-    could show that, otherwise.
+    could show that, otherwise. The `correction` is what to drop for one: `None` when none was
+    found, the search cut first.
     """
 
     refutation: Refutation
     constraints: tuple[Blamed, ...]
     minimal: bool = True
+    correction: Correction | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,13 +402,15 @@ class RuledOut:
 
     No answer set holds the `literals` and lacks the `lacking` ones; without the constraint and
     choice-bound instances blamed, one does. Without any one of them some answer set is so, when
-    `minimal`; the search was cut before it could show that, otherwise.
+    `minimal`; the search was cut before it could show that, otherwise. The `correction` is what to
+    drop for one, as a `Contradiction` has it.
     """
 
     literals: Atoms
     constraints: tuple[Blamed, ...]
     lacking: Atoms = frozenset()
     minimal: bool = True
+    correction: Correction | None = None
 
 
 type Evidence = Explanation | Refutation | Outranked | Contradiction | RuledOut
