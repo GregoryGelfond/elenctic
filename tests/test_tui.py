@@ -2736,3 +2736,30 @@ def test_o_does_not_offer_itself_where_a_run_draws_no_explanation(
 ) -> None:
     _, view, _ = viewed(monkeypatch, "test", str(EXAMPLES / "chain.lp"))
     assert view.again is None
+
+
+def test_o_draws_the_orders_example_with_only_its_shown_atoms(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    argv = ("explain", str(EXAMPLES / "orders.lp"))
+    _, view, style = viewed(monkeypatch, *argv)
+    capsys.readouterr()
+    every = _text_of(*argv, capsys=capsys)
+    only = _text_of(*argv, "--shown-only", capsys=capsys)
+    seen: list[tuple[bool, bool]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        for text in (only, every):
+            await pilot.press("o")
+            await settled(pilot)
+            tops = [n.data for n in outline_of(app).root.children if n.data]
+            shown = outline_of(app).style
+            seen.append((shown.shown_only, follows_the_text_view(tops, shown, text)))
+
+    drive(view, style, act)
+    assert seen == [(True, True), (False, True)]
+    assert "labelled(o2) :- order(o2), rush(o2)." in every
+    assert "labelled(o2) :- order(o2), rush(o2)." not in only

@@ -189,3 +189,54 @@ def test_shown_only_is_refused_with_a_chart(
     assert seen.out == ""
     assert "`--shown-only` has no effect with `--format mermaid`" in seen.err
     assert "`--format text` or `--format tui`" in seen.err
+
+
+ORDERS = "docs/examples/orders.lp"
+"""A rush order ships through the unshown `labelled` and `rush`; `order` and `shipped` are shown."""
+
+EXPLAIN_ORDERS = [
+    "docs/examples/orders.lp — FAIL",
+    "  [FAIL] @query no { shipped(o2) } (line 11): no expected, answer is yes",
+    "",
+    "evidence: @query no { shipped(o2) }",
+    " --> docs/examples/orders.lp:11:3",
+    "  |",
+    "  = counterexample: answer set 1 of 1: { order(o1), order(o2), shipped(o1), shipped(o2) }",
+    "  |",
+]
+
+
+def _explain_orders(capsys: pytest.CaptureFixture[str], *flags: str) -> str:
+    assert main(["--color", "never", "explain", ORDERS, "--format", "text", *flags]) == 1
+    return capsys.readouterr().out
+
+
+def test_explain_draws_the_unshown_atoms_the_rush_order_ships_through(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _explain_orders(capsys).splitlines() == [
+        *EXPLAIN_ORDERS,
+        "  shipped(o2) :- labelled(o2), rush(o2).  line 8",
+        "  ├── labelled(o2) :- order(o2), rush(o2).  line 6",
+        "  │   ├── order(o2)                 fact, line 3",
+        "  │   └── rush(o2)                  fact, line 3",
+        "  └── rush(o2)                      fact, line 3",
+        "  |",
+        "  = note: support is sound and of least depth",
+        "",
+        "0/1 passed, 1 fail",
+    ]
+
+
+def test_explain_shown_only_draws_the_order_in_place_of_the_unshown_atoms(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _explain_orders(capsys, "--shown-only").splitlines() == [
+        *EXPLAIN_ORDERS,
+        "  shipped(o2) :- labelled(o2), rush(o2).  line 8",
+        "  └── order(o2)                     fact, line 3",
+        "  |",
+        "  = note: support is sound and of least depth",
+        "",
+        "0/1 passed, 1 fail",
+    ]
