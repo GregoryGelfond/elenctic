@@ -702,6 +702,15 @@ def shows_why(question: Question, literal: Literal, found: Taken, over: Range) -
 
 
 EXPECTS_NONE: Final = "the program has this answer set, and the claim expects none"
+SHOWS_NONE: Final = "the answer set shows no atom"
+SHOWN_ATOMS: Final = "the atoms it shows"
+"""What `why` explains in an answer set, given no literal."""
+
+
+def rootless(over: Range | None) -> str:
+    """Word an explanation of no root: a claim's, that expects no answer set, or `why`'s."""
+    return EXPECTS_NONE if over is None else SHOWS_NONE
+
 
 GUARANTEE: Final[Mapping[Minimality, str]] = {
     Minimality.NONE: "support is sound, not minimal",

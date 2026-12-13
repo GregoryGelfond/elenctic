@@ -11,13 +11,12 @@ from typing import cast
 
 from elenctic.branches import Line, grow
 from elenctic.determination import Range, Refutation
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Explanations, Outranked
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
     EVIDENCE,
     EVIDENCE_HEADING,
-    EXPECTS_NONE,
     MARKS,
     OUTRANKED,
     VERDICT_ROLES,
@@ -41,6 +40,7 @@ from elenctic.legend import (
     paying,
     ranking,
     reported,
+    rootless,
     said,
     shows_why,
     streamed,
@@ -171,7 +171,7 @@ def explained(
     found = counterexample(explanation.counterexample, over)
     rows = [Row(*_answer_set(found, glyphs))]
     if not explanation.roots:
-        rows.append(Row((), (Piece(EXPECTS_NONE, Role.ASIDE),)))
+        rows.append(Row((), (Piece(rootless(over), Role.ASIDE),)))
     rows += steps(explanation, glyphs, block, own)
     return rows + [Row((), note) for note in guaranteed(explanation)]
 
@@ -294,7 +294,7 @@ def entry(  # noqa: PLR0913
 
 
 def explaining(
-    result: Explanation | Outranked | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Refutation | Ended,
     glyphs: Glyphs,
     lines_of: Lines,
     *,
@@ -307,13 +307,20 @@ def explaining(
             return explained(result, glyphs, 0, own=own, over=over)
         case Outranked():
             return outranking(result, glyphs, lines_of, 0, own=own, over=over)
+        case Explanations():
+            rows = [
+                row
+                for each in result.each
+                for row in explaining(each, glyphs, lines_of, own=own, over=over)
+            ]
+            return rows + ([] if result.cut is None else [Row((), unfound(Ended(result.cut)))])
         case _:
             return [Row((), unfound(result))]
 
 
 def why(  # noqa: PLR0913
     asked: str,
-    result: Explanation | Outranked | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Refutation | Ended,
     glyphs: Glyphs,
     lines_of: Lines,
     *,

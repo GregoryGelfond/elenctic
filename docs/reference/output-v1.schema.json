@@ -23,6 +23,9 @@
           "$ref": "#/$defs/outranked"
         },
         {
+          "$ref": "#/$defs/explanations"
+        },
+        {
           "$ref": "#/$defs/warrant"
         },
         {
@@ -1049,6 +1052,48 @@
         },
         "complete": {
           "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "explanations": {
+      "type": "object",
+      "required": [
+        "kind",
+        "each",
+        "cut"
+      ],
+      "properties": {
+        "kind": {
+          "const": "explanations"
+        },
+        "each": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/explanation"
+              },
+              {
+                "$ref": "#/$defs/outranked"
+              }
+            ]
+          }
+        },
+        "cut": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "max_answer_sets",
+                "max_seconds",
+                "interrupted"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false

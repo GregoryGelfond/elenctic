@@ -6,7 +6,7 @@ Plain values only: the library builds them, and the text and JSON views show the
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
-from elenctic.determination import AnswerSet, Assignment, Cost, Refutation
+from elenctic.determination import AnswerSet, Assignment, Cost, Refutation, Truncation
 from elenctic.literals import Atoms, Symbol
 from elenctic.search import Limit
 from elenctic.spans import Span
@@ -332,3 +332,14 @@ class Outranked:
 type Evidence = Explanation | Refutation | Outranked
 """What bears on a failed claim: why it fails in a counterexample, a clash of its assumptions, or
 an objective that outranks what it expects."""
+
+
+@dataclass(frozen=True, slots=True)
+class Explanations:
+    """Why the roots hold, or not, in each answer set the search read, in the order it read them.
+
+    `cut` names what stopped the search before it read them all, if anything did.
+    """
+
+    each: tuple[Explanation | Outranked, ...]
+    cut: Truncation | None = None

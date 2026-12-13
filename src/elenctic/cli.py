@@ -22,7 +22,7 @@ from elenctic.about import VersionExit, package
 from elenctic.check import check
 from elenctic.determination import Range, Refutation, Truncation, option
 from elenctic.engine import common_root, held_root, loaded_libraries, shared_root
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Explanations, Outranked
 from elenctic.human import (
     Argument,
     Format,
@@ -37,9 +37,9 @@ from elenctic.human import (
     source_lines,
     version,
 )
-from elenctic.inquiry import Ask, AskExit, WhyExit, ask, why
+from elenctic.inquiry import Ask, AskExit, Index, WhyExit, ask, why
 from elenctic.json_view import inquiry_json, to_json
-from elenctic.legend import Question, conjoined, signed
+from elenctic.legend import SHOWN_ATOMS, Question, conjoined, signed
 from elenctic.literals import Literal, Scenario, Symbol
 from elenctic.mermaid_view import Drawing, mermaid, of_answer_set, of_run, of_warrant
 from elenctic.patterns import Pattern
@@ -141,11 +141,13 @@ _answer_sets_limit = _limit_reader(int, "a positive integer")
 _depth_limit = _limit_reader(int, "a positive integer")
 
 
-def _index(text: str) -> int:
-    """Read an index of an answer set: a positive integer."""
+def _index(text: str) -> int | Index:
+    """Read an index of an answer set: a positive integer, or `all` for every one."""
+    if text == Index.EVERY.value:
+        return Index.EVERY
     number = _parsed_or_none(int, text)
     if number is None or number < 1:
-        message = f"{text!r} is not a positive integer"
+        message = f"{text!r} is not a positive integer or `all`"
         raise argparse.ArgumentTypeError(message)
     return number
 
@@ -395,16 +397,19 @@ def _parser() -> _Parser:
     _asking(why, "the warrant or the explanation")
     why.add_argument(
         "query",
+        nargs="?",
         type=_literal,
         metavar="QUERY",
-        help=f"{QUERY_HELP}; with --answer-set, one ground literal, `p(a)`, `not -p`",
+        help=f"{QUERY_HELP}; with --answer-set, one ground literal, `p(a)`, `not -p`, or none "
+        "for the atoms the answer set shows",
     )
     why.add_argument(
         "--answer-set",
         type=_index,
-        metavar="K",
-        help="explain QUERY in the K-th answer set, counted from 1 among those --over reads, "
-        "rather than warrant its answer; --mode and --binding are refused with it",
+        metavar="K|all",
+        help="explain QUERY in the K-th answer set, counted from 1 among those --over reads, or "
+        "in each with `all`, rather than warrant its answer; --mode and --binding are refused "
+        "with it",
     )
     _mode(why, None)
     why.add_argument(
@@ -1133,9 +1138,19 @@ def _why(arguments: argparse.Namespace, presentation: Presentation, home: Path |
     unused = _unused(arguments)
     if unused is not None:
         return _refuse("why", unused, arguments, presentation, outcome=WhyExit.FAULT)
+    if arguments.query is None and arguments.answer_set is None:
+        return _refuse("why", _UNASKED, arguments, presentation, outcome=WhyExit.FAULT)
     if arguments.answer_set is None:
         return _warrant(arguments, presentation, inquired, scenario)
     return _explain(arguments, presentation, inquired, scenario)
+
+
+_UNASKED: Final = failure(
+    None,
+    "`why` asks of a QUERY, or of an answer set `--answer-set` names",
+    help=("give a QUERY, or explain the atoms an answer set shows with `--answer-set K|all`",),
+)
+"""The refusal of `why` given neither a query nor an answer set."""
 
 
 def _explain(
@@ -1144,25 +1159,24 @@ def _explain(
     inquired: tuple[Program, Path],
     scenario: Scenario,
 ) -> WhyExit:
-    """Explain an atom in the answer set asked for."""
+    """Explain an atom, or what the answer set shows, in the answer set asked for, or in each."""
     program, root = inquired
-    read = read_asked(arguments.query, "QUERY")
+    read = _asked(arguments.query)
     if isinstance(read, Diagnostic):
         return _refuse("why", read, arguments, presentation, outcome=WhyExit.FAULT)
-    atom, negated = read
+    wanted, asked = read
     explained = _Explaining(
         program, root, scenario, arguments.over, _searching(arguments), arguments.allow_python
     )
-    wanted = Not(atom) if negated else atom
     result = explained(wanted, arguments.answer_set, arguments.max_depth)
     outcome = WhyExit.of(result)
     if arguments.view is View.JSON:
         sys.stdout.write(_inquiry_json("why", result, outcome, arguments))
         return outcome
-    source, asked = str(arguments.path), signed(atom, negated=negated)
+    source = str(arguments.path)
     if arguments.view is View.MERMAID and not isinstance(result, Fault | Internal):
         shown = render_why(source, asked, result, presentation, spans=False, over=arguments.over)
-        _charted(of_answer_set(asked, result, source), shown)
+        _charted(of_answer_set(asked, result, source, arguments.over), shown)
         return outcome
     if arguments.view is View.TUI and not isinstance(result, Fault | Internal):
         deeper = partial(explained, wanted, arguments.answer_set)
@@ -1179,6 +1193,17 @@ def _explain(
     return outcome
 
 
+def _asked(query: str | None) -> tuple[Literal | Not | None, str] | Diagnostic:
+    """Read the literal `why` explains in an answer set, and its heading; none, for its atoms."""
+    if query is None:
+        return None, SHOWN_ATOMS
+    read = read_asked(query, "QUERY")
+    if isinstance(read, Diagnostic):
+        return read
+    atom, negated = read
+    return (Not(atom) if negated else atom), signed(atom, negated=negated)
+
+
 @dataclass(frozen=True, slots=True)
 class _Explaining:
     """What explains a literal of `program` in one answer set, as `why --answer-set` does."""
@@ -1191,9 +1216,9 @@ class _Explaining:
     allow_python: bool
 
     def __call__(
-        self, literal: Literal | Not, index: int, depth: int | Limit
-    ) -> Explanation | Outranked | Refutation | Ended | Fault | Internal:
-        """Explain `literal`, or its negation, in the `index`-th answer set, `depth` deep."""
+        self, literal: Literal | Not | None, index: int | Index, depth: int | Limit
+    ) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault | Internal:
+        """Explain `literal`, or what is shown, in the `index`-th answer set, `depth` deep."""
         limits, interrupt = self.searching
         try:
             return _optioned(
@@ -1349,13 +1374,17 @@ def _chart_warrant(
     _charted([], render_why(source, queried(query), result, presentation, form=form, spans=False))
 
 
+type _Explained = Explanation | Outranked | Explanations | Refutation | Ended
+"""What `why` finds in an answer set, or in each, or why there is none."""
+
+
 @dataclass(frozen=True, slots=True)
 class _Found:
     """What `why` found for what was `asked`, and how to explain it `deeper`."""
 
     asked: str
-    result: Explanation | Outranked | Refutation | Ended
-    deeper: Callable[[int | Limit], Explanation | Outranked | Refutation | Ended | Fault | Internal]
+    result: _Explained
+    deeper: Callable[[int | Limit], _Explained | Fault | Internal]
 
 
 def _why_view(

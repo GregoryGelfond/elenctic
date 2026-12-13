@@ -6,13 +6,13 @@ does: contained under its root, and run by the solver its contract names, if it 
 """
 
 from dataclasses import replace
-from enum import IntEnum
+from enum import Enum, IntEnum
 from pathlib import Path
 from typing import TypedDict, Unpack, overload
 
 from elenctic.determination import Range, Refutation
 from elenctic.engine import containment
-from elenctic.explanation import Counterexample, Explanation, Outranked
+from elenctic.explanation import Counterexample, Explanation, Explanations, Outranked
 from elenctic.gates import hidden_in, lacks_objective, theoretical
 from elenctic.literals import Literal, Scenario, Symbol
 from elenctic.program import Fault, Locus, Program
@@ -24,9 +24,9 @@ from elenctic.session import Session, session
 from elenctic.spans import Span, failure
 from elenctic.verdicts import Ended
 
-type Why = Explanation | Outranked | Warrant | Refutation | Ended | Fault
-"""What `why` comes to: the explanation, or the ranking that outranks what was asked, or the
-warrant, or why there is none."""
+type Why = Explanation | Outranked | Explanations | Warrant | Refutation | Ended | Fault
+"""What `why` comes to: the explanation, or the ranking that outranks what was asked, or those
+of every answer set, or the warrant, or why there is none."""
 type Ask = Answered | Refutation | Ended | Fault
 """What `ask` comes to: the answer, or why there is none."""
 
@@ -37,7 +37,7 @@ class WhyExit(IntEnum):
     EXPLAINED = 0
     """The atom was explained, or the answer warranted."""
     ENDED = 1
-    """The search ended before it reached the answer set."""
+    """The search ended before it reached the answer set, or before it read them all."""
     FAULT = 2
     """The program, the query, the index or the binding was refused, or there is no answer set."""
     INTERNAL_ERROR = 3
@@ -49,6 +49,8 @@ class WhyExit(IntEnum):
         match result:
             case Explanation() | Outranked() | Warrant():
                 return cls.EXPLAINED
+            case Explanations():
+                return cls.EXPLAINED if result.cut is None else cls.ENDED
             case Ended():
                 return cls.ENDED
             case Internal():
@@ -109,6 +111,12 @@ def _opened(  # noqa: PLR0913
     return opened
 
 
+class Index(Enum):
+    """An index besides a number: every answer set the search reads."""
+
+    EVERY = "all"
+
+
 class _Searched(TypedDict, total=False):
     """How either form of `why` searches the program, and how deep it explains an answer set."""
 
@@ -130,17 +138,25 @@ class _Warranted(_Searched, total=False):
 
 @overload
 def why(
-    program: Program, asked: Literal | Not, *, index: int, **given: Unpack[_Searched]
+    program: Program, asked: Literal | Not | None, *, index: int, **given: Unpack[_Searched]
 ) -> Explanation | Outranked | Refutation | Ended | Fault: ...
+@overload
+def why(
+    program: Program, asked: Literal | Not | None, *, index: Index, **given: Unpack[_Searched]
+) -> Explanations | Refutation | Ended | Fault: ...
+@overload
+def why(
+    program: Program, asked: Literal | Not | None, *, index: int | Index, **given: Unpack[_Searched]
+) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program, asked: Query, *, index: None = None, **given: Unpack[_Warranted]
 ) -> Warrant | Refutation | Ended | Fault: ...
 def why(  # noqa: PLR0913
     program: Program,
-    asked: Query,
+    asked: Query | None,
     *,
-    index: int | None = None,
+    index: int | Index | None = None,
     values: tuple[Symbol, ...] = (),
     mode: AnswerMode = AnswerMode.DEFAULT,
     scenario: Scenario = frozenset(),
@@ -153,18 +169,21 @@ def why(  # noqa: PLR0913
 ) -> Why:
     """Explain why a ground literal holds, or not, in the `index`-th answer set of `scenario`.
 
+    Given no literal, the roots are the atoms the answer set shows. `Index.EVERY` explains them
+    in each answer set the search reads.
+
     Given no `index`, show what warrants the answer `asked` comes to as `ask` answers it in
     `mode`, or the answer of its binding to `values`, with its derivation in each witness. `over`
     counts all the answer sets or only the optima; `max_depth` bounds how many absences deep an
     answer set is explained. Past the last one is a fault. An index of anything but a literal, or
-    its negation, is a `TypeError`. A Python script in the program is refused unless
-    `allow_python`.
+    its negation, or none, is a `TypeError`, as is no query and no index. A Python script in the
+    program is refused unless `allow_python`.
 
     Over the optima, a literal the answer set lacks, or a negation it falsifies, that a worse
     answer set satisfies is `Outranked`, unless some optimum satisfies it too.
     """
     inside = None if index is None else (index, _signed(asked))
-    if (refused := _unanswerable(asked)) is not None:
+    if asked is not None and (refused := _unanswerable(asked)) is not None:
         return refused
     session_ = _opened(
         program, over, limits=limits, interrupt=interrupt, root=root, allow_python=allow_python
@@ -172,20 +191,73 @@ def why(  # noqa: PLR0913
     if isinstance(session_, Fault):
         return session_
     if inside is None:
+        if asked is None:
+            message = "a query is asked of the answer sets, or an index names one"
+            raise TypeError(message)
         answered = session_.answer(asked, scenario, over=over, mode=mode)
         return _noted(asked, session_, _warranted(session_, answered, values, scenario, max_depth))
     at, signed = inside
+    if at is Index.EVERY:
+        return _in_each(session_, signed, scenario, over, max_depth)
+    return _in_one(session_, at, signed, (scenario, over), max_depth)
+
+
+def _in_one(
+    session_: Session,
+    at: int,
+    signed: tuple[Literal, bool] | None,
+    searched: tuple[Scenario, Range],
+    max_depth: int | Limit,
+) -> Explanation | Outranked | Refutation | Ended | Fault:
+    """Explain the literal, or what it shows, in the `at`-th answer set; past the last, a fault."""
+    scenario, over = searched
     found = session_.counterexample(at, scenario, over=over)
     if not isinstance(found, Counterexample):
         return _past(session_, at, scenario, over) if found is None else found
+    return _in(session_, signed, found, searched, max_depth)
+
+
+def _in_each(
+    session_: Session,
+    signed: tuple[Literal, bool] | None,
+    scenario: Scenario,
+    over: Range,
+    max_depth: int | Limit,
+) -> Explanations | Refutation | Ended:
+    """Explain the literal, or what each shows, in every answer set the search reads."""
+    read = session_.counterexamples(scenario, over=over)
+    if not isinstance(read, tuple):
+        return read
+    found, cut = read
+    each = [_in(session_, signed, one, (scenario, over), max_depth) for one in found]
+    ended = next((one for one in each if isinstance(one, Ended)), None)
+    if ended is not None:
+        return ended
+    return Explanations(tuple(one for one in each if not isinstance(one, Ended)), cut)
+
+
+def _in(
+    session_: Session,
+    signed: tuple[Literal, bool] | None,
+    found: Counterexample,
+    searched: tuple[Scenario, Range],
+    max_depth: int | Limit,
+) -> Explanation | Outranked | Ended:
+    """Explain the literal in the answer set `found`, or, given none, each atom it shows."""
+    scenario, over = searched
+    if signed is None:
+        shown = found.answer_set
+        return session_.explain(sorted(shown.shown & shown.atoms), found, max_depth=max_depth)
     if over is Range.OPTIMAL:
         return _in_an_optimum(session_, signed, found, scenario, max_depth)
     return session_.explain((signed[0],), found, max_depth=max_depth)
 
 
-def _signed(asked: Query) -> tuple[Literal, bool]:
+def _signed(asked: Query | None) -> tuple[Literal, bool] | None:
     """Read the ground literal an answer set is explained for, and whether it is asked to hold."""
     match asked:
+        case None:
+            return None
         case Literal():
             return asked, True
         case Not(Literal() as part):

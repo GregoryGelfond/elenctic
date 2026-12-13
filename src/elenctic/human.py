@@ -14,7 +14,7 @@ from elenctic.about import Package, Solvers
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
 from elenctic.evidence_view import ask_lines, evidence_lines, warrant_lines, why_lines
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Explanations, Outranked
 from elenctic.inquiry import Ask
 from elenctic.legend import (
     COPYRIGHT,
@@ -333,7 +333,7 @@ def refused(
 def render_why(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Outranked | Refutation | Ended | Fault | Internal,
+    result: Explanation | Outranked | Explanations | Refutation | Ended | Fault | Internal,
     presentation: Presentation,
     *,
     form: Format = Format.FULL,

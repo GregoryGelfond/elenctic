@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `why PATH --answer-set K` with no `QUERY` explains the atoms the answer set shows, as `#show`
+  selects them; `--answer-set all` explains in every answer set the search reads, a cut search
+  exiting 1. `why(program, None, index=…)`, `Index.EVERY`, `Explanations` and
+  `Session.counterexamples`. In the text, `--json`, Mermaid and the TUI alike.
 - `why --over optimal` says when the objective is why the optima lack an atom, or hold the atom
   of a `not`: `why LITERAL --answer-set K` shows an `Outranked` result, as `test` does, in place
   of the explanation, over the K-th optimal answer set, unless another optimum gives the literal
