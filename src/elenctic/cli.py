@@ -22,7 +22,7 @@ from elenctic.about import VersionExit, package
 from elenctic.check import check
 from elenctic.determination import Range, Refutation, Truncation, option
 from elenctic.engine import common_root, held_root, loaded_libraries, shared_root
-from elenctic.explanation import Explanation, Explanations, Outranked
+from elenctic.explanation import Explanation, Explanations, Handle, Outranked
 from elenctic.human import (
     Argument,
     Format,
@@ -1216,9 +1216,16 @@ class _Explaining:
     allow_python: bool
 
     def __call__(
-        self, literal: Literal | Not | None, index: int | Index, depth: int | Limit
+        self,
+        literal: Literal | Not | None,
+        index: int | Index,
+        depth: int | Limit,
+        expanded: frozenset[Handle] = frozenset(),
     ) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault | Internal:
-        """Explain `literal`, or what is shown, in the `index`-th answer set, `depth` deep."""
+        """Explain `literal`, or what is shown, in the `index`-th answer set, `depth` deep.
+
+        The conditions of the atoms `expanded` names are explained too.
+        """
         limits, interrupt = self.searching
         try:
             return _optioned(
@@ -1233,6 +1240,7 @@ class _Explaining:
                     max_depth=depth,
                     root=self.root,
                     allow_python=self.allow_python,
+                    expanded=expanded,
                 )
             )
         except Exception as error:  # noqa: BLE001
@@ -1352,7 +1360,7 @@ def _show_warrant(
         case Internal():
             _write(refused(result, presentation, form=form, source=source, text=text))
         case _ if interactive:
-            unfound = _Found(queried(query), result, lambda _depth: result)
+            unfound = _Found(queried(query), result, lambda _depth, _expanded: result)
             _why_view(arguments, presentation, explaining, unfound)
         case _:
             asked = queried(query)
@@ -1384,7 +1392,7 @@ class _Found:
 
     asked: str
     result: _Explained
-    deeper: Callable[[int | Limit], _Explained | Fault | Internal]
+    deeper: Callable[[int | Limit, frozenset[Handle]], _Explained | Fault | Internal]
 
 
 def _why_view(

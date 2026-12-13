@@ -29,9 +29,11 @@ from elenctic.inquiry import AskExit, WhyExit
 from elenctic.legend import (
     BENEATH,
     CANCELLED,
+    FOOTER_PRIORITY,
     KEYS,
     NO_STEP,
     NOTHING_DEEPER,
+    NOTHING_TO_EXPAND,
     OUTRANKED,
     PAID,
     PENDING,
@@ -52,11 +54,12 @@ from test_explain_properties import ATOMS, RULES
 textual = pytest.importorskip("textual")
 
 from textual.pilot import Pilot  # noqa: E402
-from textual.widgets import Static  # noqa: E402
+from textual.widgets import Footer, Static  # noqa: E402
+from textual.widgets._footer import FooterKey  # noqa: E402
 
 from elenctic import tui  # noqa: E402
 from elenctic.tui import outline  # noqa: E402
-from elenctic.tui.app import PANE, Keys, Outline, View, Viewer, Viewing  # noqa: E402
+from elenctic.tui.app import PANE, Keys, Outline, View, Viewer, Viewing, fit  # noqa: E402
 from elenctic.tui.calls import Calls, call  # noqa: E402
 from elenctic.tui.outline import Asking, Block, Drawn, Row  # noqa: E402
 from elenctic.tui.rows import painted  # noqa: E402
@@ -133,7 +136,7 @@ def loaded(view: View) -> list[Row]:
     """Find the evidence of each claim the view opens at the start, as the view finds it."""
     for row in flat(view.rows):
         if row.opened and isinstance(row.about, Block) and not row.children:
-            row.children = view.evidence(row.about.block, view.max_depth)
+            row.children = view.evidence(row.about.block, view.max_depth, frozenset())
     return view.rows
 
 
@@ -588,9 +591,9 @@ def _counting(view: View) -> list[tuple[int, int | Limit]]:
     calls: list[tuple[int, int | Limit]] = []
     found = view.evidence
 
-    def counted(block: int, depth: int | Limit) -> list[Row]:
+    def counted(block: int, depth: int | Limit, opened: frozenset[str]) -> list[Row]:
         calls.append((block, depth))
-        return found(block, depth)
+        return found(block, depth, opened)
 
     view.evidence = counted
     return calls
@@ -634,7 +637,10 @@ def test_going_deeper_shows_what_the_text_view_shows_a_step_deeper(
     deeper = [
         row
         for block in blocks
-        for row in (view.evidence(block, depth), view.evidence(block, depth + 1))[1]
+        for row in (
+            view.evidence(block, depth, frozenset()),
+            view.evidence(block, depth + 1, frozenset()),
+        )[1]
     ]
     capsys.readouterr()
     main([*argv, "--max-depth", str(depth + 1), "--format", "text"])
@@ -752,8 +758,8 @@ def _held(monkeypatch: pytest.MonkeyPatch, gate: Gate, *argv: str) -> tuple[View
     """Keep the view's evidence from coming in until `gate` lets it through, with a row more."""
     _, view, style = viewed(monkeypatch, *argv)
 
-    def evidence(block: int, depth: int | Limit) -> list[Row]:
-        return [*gate.evidence(block, depth), Row((), (Piece("more"),))]
+    def evidence(block: int, depth: int | Limit, _opened: frozenset[str]) -> list[Row]:
+        return [*gate.evidence(block, depth, frozenset()), Row((), (Piece("more"),))]
 
     view.evidence = evidence
     return view, style
@@ -765,12 +771,12 @@ def _later(monkeypatch: pytest.MonkeyPatch, gate: Gate, *argv: str) -> tuple[Vie
     found = view.evidence
     first = [True]
 
-    def evidence(block: int, depth: int | Limit) -> list[Row]:
+    def evidence(block: int, depth: int | Limit, _opened: frozenset[str]) -> list[Row]:
         if first:
             first.clear()
         else:
-            gate.evidence(block, depth)
-        return found(block, depth)
+            gate.evidence(block, depth, frozenset())
+        return found(block, depth, _opened)
 
     view.evidence = evidence
     return view, style
@@ -1286,10 +1292,10 @@ def test_the_pane_takes_in_the_evidence_once_it_is_found(
     _, view, style = viewed(monkeypatch, "test", str(EXAMPLES / "chain.lp"))
     found = view.evidence
 
-    def evidence(block: int, depth: int | Limit) -> list[Row]:
+    def evidence(block: int, depth: int | Limit, _opened: frozenset[str]) -> list[Row]:
         gate.started.set()
         gate.through.wait(5)
-        return found(block, depth)
+        return found(block, depth, _opened)
 
     view.evidence = evidence
     seen: list[str] = []
@@ -1378,9 +1384,9 @@ def test_enter_on_an_answer_set_a_warrant_names_asks_why_under_its_assumptions(
 @pytest.mark.parametrize(
     ("argv", "absent"),
     [
-        (("explain", str(EXAMPLES / "chain.lp")), set[str]()),
+        (("explain", str(EXAMPLES / "chain.lp")), {"x"}),
         (("why", str(EXAMPLES / "absent.lp"), "access(ann,db)", "--answer-set", "1"), {"f", "e"}),
-        (("ask", str(EXAMPLES / "team.lp"), "team(ann)"), {"f", "e", "s", "+"}),
+        (("ask", str(EXAMPLES / "team.lp"), "team(ann)"), {"f", "e", "s", "+", "x"}),
     ],
 )
 def test_question_mark_shows_the_keys_that_apply_in_the_legends_words(
@@ -1525,7 +1531,7 @@ class Gate:
         """Whether the call ends when it is stopped, as a search does, or only when let through."""
         self.calls = 0
 
-    def evidence(self, _block: int, _depth: int | Limit) -> list[Row]:
+    def evidence(self, _block: int, _depth: int | Limit, _opened: frozenset[str]) -> list[Row]:
         self.calls += 1
         self.started.set()
         while not self.through.wait(0.01):
@@ -2193,7 +2199,9 @@ def test_the_rows_of_an_outranked_atoms_explanation_belong_to_the_block_that_dee
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, OPTIMA[0][0], "b"))
-    drawn = [row.about for row in flat(view.evidence(0, 0)) if isinstance(row.about, Drawn)]
+    drawn = [
+        row.about for row in flat(view.evidence(0, 0, frozenset())) if isinstance(row.about, Drawn)
+    ]
     assert drawn
     assert {each.block for each in drawn} == {0}
 
@@ -2203,8 +2211,8 @@ def test_plus_on_an_outranked_atom_explains_the_optimum_one_step_deeper(
 ) -> None:
     text = "1 { a; b } 1. b :- c. { c }. #minimize { 1 : a; 2 : b }."
     _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, text, "b"))
-    shallow = [plain(row.phrase) for row in flat(view.evidence(0, 0))]
-    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED))]
+    shallow = [plain(row.phrase) for row in flat(view.evidence(0, 0, frozenset()))]
+    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED, frozenset()))]
     assert any(OUTRANKED in line for line in shallow)
     assert len(deep) > len(shallow)
 
@@ -2214,7 +2222,7 @@ def test_plus_on_an_outranked_literal_keeps_the_ranking_whether_it_was_asked_hel
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, asked: str
 ) -> None:
     _, view, _ = viewed(monkeypatch, *_over_the_optima(tmp_path, OPTIMA[0][0], asked))
-    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED))]
+    deep = [plain(row.phrase) for row in flat(view.evidence(0, Limit.UNBOUNDED, frozenset()))]
     assert any(OUTRANKED in line for line in deep)
 
 
@@ -2277,3 +2285,256 @@ def test_the_pane_quotes_each_weight_in_the_sense_the_text_view_does(
     assert seen == [[PAID, *quotes]]
     assert any("+2 at priority 0" in line for line in quotes)
     assert any("-3 at priority 0" in line for line in quotes)
+
+
+ABSENT = ("why", str(EXAMPLES / "absent.lp"), "access(ann,db)", "--answer-set", "1")
+"""`suspended(ann)` holds by a rule whose condition is `not cleared(ann)`."""
+
+
+def _steps_on(atom: str) -> Callable[[Row], bool]:
+    return lambda row: (
+        isinstance(row.about, Drawn)
+        and (isinstance(row.about.line, Step) and row.about.line.node.atom == atom)
+    )
+
+
+def _lines(app: Viewer, style: Style) -> list[str]:
+    return [_normal(painted(n.data, style)) for n in outline_of(app).shown() if n.data]
+
+
+def test_evidence_with_a_step_expanded_explains_its_conditions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, view, style = viewed(monkeypatch, *ABSENT)
+    rows = view.evidence(0, view.max_depth, frozenset())
+    step = next(row for row in flat(rows) if _steps_on("suspended(ann)")(row))
+    assert isinstance(step.about, Drawn)
+    assert isinstance(step.about.line, Step)
+    opened = frozenset({step.about.line.node.handle})
+
+    def said(rows: list[Row]) -> list[str]:
+        return [line for row in flat(rows) if (line := _normal(painted(row, style)))]
+
+    assert not any(line.startswith("not cleared(ann)") for line in said(rows))
+    assert any(
+        line.startswith("not cleared(ann)")
+        for line in said(view.evidence(0, view.max_depth, opened))
+    )
+
+
+GUARDED = "w.\nv :- w.\nq :- v.\nt :- z.\np :- q, not t.\n"
+"""`p` holds by a rule with the condition `not t`, and `q` stops at depth 1."""
+
+
+def test_x_explains_the_selected_steps_conditions_and_plus_keeps_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "guarded.lp"
+    path.write_text(GUARDED)
+    argv = ("why", str(path), "p", "--answer-set", "1", "--max-depth", "1")
+    _, view, style = viewed(monkeypatch, *argv)
+    calls = _counting(view)
+    seen: list[list[str]] = []
+    said: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        seen.append(_lines(app, style))
+        for keys in (("x",), ("plus",)):
+            _cursor_to(app, _steps_on("p"))
+            await pilot.pause()
+            await pilot.press(*keys)
+            await settled(pilot)
+            seen.append(_lines(app, style))
+        _cursor_to(app, _steps_on("p"))
+        await pilot.pause()
+        await pilot.press("x")
+        await pilot.pause()
+        said.append(_messages(app))
+
+    drive(view, style, act)
+    absent = [[line for line in texts if line.startswith("not t ")] for texts in seen]
+    assert [len(each) for each in absent] == [0, 1, 1]
+    assert calls == [(0, 1), (0, 2)]
+    assert said == [[NOTHING_TO_EXPAND]]
+
+
+def test_x_on_a_step_with_no_not_condition_says_there_is_nothing_to_expand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "guarded.lp"
+    path.write_text(GUARDED)
+    _, view, style = viewed(monkeypatch, "why", str(path), "p", "--answer-set", "1")
+    calls = _counting(view)
+    said: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        for wanted in (_steps_on("q"), _steps_on("w"), lambda row: isinstance(row.about, Block)):
+            _cursor_to(app, wanted)
+            await pilot.pause()
+            await pilot.press("x")
+            await pilot.pause()
+            said.append(_messages(app))
+
+    drive(view, style, act)
+    assert (calls, said) == ([], [[NOTHING_TO_EXPAND] * n for n in (1, 2, 3)])
+
+
+def test_x_in_a_why_an_answer_set_opens_explains_the_steps_conditions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "guarded.lp"
+    path.write_text(GUARDED)
+    _, view, style = viewed(monkeypatch, "ask", str(path), "p")
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, lambda row: isinstance(row.about, Asking))
+        await pilot.pause()
+        await pilot.press("enter")
+        await settled(pilot)
+        screen = app.screen
+        assert isinstance(screen, Viewing)
+        outline = screen.query_one(Outline)
+        for keys in ((), ("x",)):
+            line = next(n for n in outline.shown() if n.data and _steps_on("p")(n.data))
+            outline.reach(line)
+            await pilot.pause()
+            await pilot.press(*keys)
+            await settled(pilot)
+            seen.append([_normal(painted(n.data, style)) for n in outline.shown() if n.data])
+
+    drive(view, style, act)
+    assert [[line for line in each if line.startswith("not t ")] != [] for each in seen] == [
+        False,
+        True,
+    ]
+
+
+def test_x_on_a_step_whose_conditions_only_compare_says_there_is_nothing_to_expand(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "compared.lp"
+    path.write_text("n(2).\nb(X) :- n(X), X > 1.\n")
+    _, view, style = viewed(monkeypatch, "why", str(path), "b(2)", "--answer-set", "1")
+    calls = _counting(view)
+    said: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, _steps_on("b(2)"))
+        await pilot.pause()
+        await pilot.press("x")
+        await pilot.pause()
+        said.append(_messages(app))
+
+    drive(view, style, act)
+    assert (calls, said) == ([], [[NOTHING_TO_EXPAND]])
+
+
+def _footer(app: Viewer) -> list[tuple[str, int]]:
+    """List the keys the footer shows, each with the column it ends at."""
+    keys = app.screen.query_one(Footer).query(FooterKey)
+    return [(f"{key.key_display} {key.description}", key.region.right) for key in keys]
+
+
+@pytest.mark.parametrize("width", [30, 40, 60, 80, 100, 110, 140, 200])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("why", str(EXAMPLES / "absent.lp"), "access(ann,db)", "--answer-set", "1"),
+        ("explain", str(EXAMPLES / "chain.lp")),
+    ],
+)
+def test_the_footer_fits_the_terminal_and_keeps_the_keys_that_matter_most(
+    monkeypatch: pytest.MonkeyPatch, argv: tuple[str, ...], width: int
+) -> None:
+    _, view, style = viewed(monkeypatch, *argv)
+    shown: list[list[tuple[str, int]]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        shown.append(_footer(app))
+
+    drive(view, style, act, size=(width, 30))
+    (keys,) = shown
+    words = [word for word, _ in keys]
+    assert all(right <= width for _, right in keys)
+    assert [PRESSED[a] + " " + KEYS[a] for a in ("keys", "back", "quit")] == [
+        word for word in words if word.split()[0] in {"?", "esc", "q"}
+    ]
+    assert width < 140 or len(keys) == (11 if argv[0] == "why" else 12)
+
+
+def test_the_footer_shows_every_key_where_there_is_room_and_sheds_the_least_wanted_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, view, style = viewed(monkeypatch, "explain", str(EXAMPLES / "chain.lp"))
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        for width in (200, 110, 60, 30, 200):
+            await pilot.resize_terminal(width, 30)
+            await settled(pilot)
+            seen.append([word for word, _ in _footer(app)])
+
+    drive(view, style, act)
+    wide, narrower, narrow, narrowest, again = seen
+    assert wide == again
+    assert len(wide) == 12
+    ranked = [f"{PRESSED[a]} {KEYS[a]}" for a in FOOTER_PRIORITY]
+    present = [word for word in ranked if word in wide]
+    for fewer in (narrower, narrow, narrowest):
+        assert set(fewer) == set(present[: len(fewer)])
+    assert len(narrower) > len(narrow) > len(narrowest) >= 3
+
+
+def test_the_footer_priority_names_each_key_it_shows_once() -> None:
+    assert sorted(FOOTER_PRIORITY) == sorted(set(KEYS) - {"up", "down"})
+
+
+def _key(action: str, key: str, word: str) -> FooterKey:
+    """Make a footer key of an action: its key, and its word."""
+    return FooterKey(key, key, word, action)
+
+
+def test_fit_keeps_every_key_where_the_width_is_not_known() -> None:
+    keys = [_key("find", "/", "find"), _key("app.quit", "q", "quit")]
+    assert fit(keys, 0) == (keys, False)
+
+
+@pytest.mark.parametrize(("width", "compact"), [(13, False), (12, True), (11, True)])
+def test_fit_goes_compact_only_where_the_keys_do_not_fit_as_they_are(
+    width: int, *, compact: bool
+) -> None:
+    keys = [_key("find", "/", "xxx"), _key("app.quit", "q", "yy")]
+    assert fit(keys, width) == (keys, compact)
+
+
+@pytest.mark.parametrize(
+    ("width", "kept"),
+    [
+        (14, ["find", "app.quit"]),
+        (10, ["find", "app.quit"]),
+        (9, ["app.quit"]),
+        (5, ["app.quit"]),
+        (4, []),
+        (1, []),
+    ],
+)
+def test_fit_sheds_the_keys_that_matter_least_and_keeps_the_rest_in_order(
+    width: int, kept: list[str]
+) -> None:
+    keys = [_key("other", "o", "xx"), _key("find", "/", "xx"), _key("app.quit", "q", "xx")]
+    shown, compact = fit(keys, width)
+    assert [each.action for each in shown] == kept
+    assert compact

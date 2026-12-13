@@ -1009,7 +1009,8 @@
         "nodes",
         "minimality",
         "max_depth",
-        "complete"
+        "complete",
+        "expanded"
       ],
       "properties": {
         "kind": {
@@ -1052,6 +1053,12 @@
         },
         "complete": {
           "type": "boolean"
+        },
+        "expanded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false

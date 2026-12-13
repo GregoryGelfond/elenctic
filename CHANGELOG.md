@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `Session.expand(explanation, handle)` explains the `not` conditions of a step that holds too:
+  `not p` as the absence of `p`, `not not p` as its presence, at the same counterexample and depth.
+  `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` TUI, `x` on a step.
+  The TUI footer fits the terminal's width, keeping `?`, Esc and `q`.
 - `why PATH --answer-set K` with no `QUERY` explains the atoms the answer set shows, as `#show`
   selects them; `--answer-set all` explains in every answer set the search reads, a cut search
   exiting 1. `why(program, None, index=…)`, `Index.EVERY`, `Explanations` and

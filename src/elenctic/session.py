@@ -36,8 +36,10 @@ from elenctic.determination import (
 from elenctic.engine import Controlled, controlled, parsed, possible_atoms, sources
 from elenctic.explanation import (
     Counterexample,
+    Derived,
     Evidence,
     Explanation,
+    Handle,
     Outranked,
     Paid,
     Sense,
@@ -222,19 +224,41 @@ class Session(Grounded):
         counterexample: Counterexample,
         *,
         max_depth: int | Limit = Limit.UNBOUNDED,
+        expanded: frozenset[Handle] = frozenset(),
     ) -> Explanation:
         """Explain why each literal holds in the counterexample, or why it does not.
 
-        `max_depth` bounds how many absences deep the explanation goes; raises `ValueError` if it
-        is negative, or if the answer set was not found by this session and the program has
-        theory atoms in a body.
+        `max_depth` bounds how many absences deep the explanation goes; the conditions of the
+        atoms `expanded` names are explained too. Raises `ValueError` if the depth is negative,
+        or if the answer set was not found by this session and the program has theory atoms in a
+        body.
         """
         if not isinstance(max_depth, Limit) and max_depth < 0:
             message = "a depth is never negative"
             raise ValueError(message)
         roots = [literal.symbol for literal in dict.fromkeys(literals)]
         atoms = self._atoms(counterexample.answer_set)
-        return explain(self._instances, atoms, counterexample, roots, max_depth)
+        return explain(self._instances, atoms, counterexample, roots, max_depth, expanded=expanded)
+
+    def expand(self, explanation: Explanation, handle: Handle) -> Explanation:
+        """Explain the conditions of the atom `handle` names, too: each literal its rule negates.
+
+        `not x` is explained by why `x` is absent, as deep as the explanation goes, and `not not
+        x` by why `x` holds; the rest is explained again, as it was. Expanding twice is expanding
+        once. Raises `ValueError` unless the handle names an atom a rule instance derives.
+        """
+        reasons = {node.handle: node for node in explanation.nodes}
+        node = reasons.get(handle)
+        if node is None or not isinstance(node.reason, Derived):
+            message = f"only an atom a rule instance derives expands, not {handle}"
+            raise ValueError(message)
+        roots = [Literal.parse(reasons[root].atom) for root in explanation.roots]
+        return self.explain(
+            roots,
+            explanation.counterexample,
+            max_depth=explanation.max_depth,
+            expanded=explanation.expanded | {handle},
+        )
 
     def outrank(
         self,

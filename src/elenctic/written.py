@@ -15,6 +15,11 @@ def negated(negations: int, text: str) -> str:
     return _NOT * negations + text
 
 
+def negates(condition: str) -> bool:
+    """Say whether a condition `negated` wrote is a literal under `not`, which can be expanded."""
+    return condition.startswith(_NOT)
+
+
 def values_of(instance: Instance) -> dict[str, Symbol]:
     """Map each variable of an instance's clause to its value."""
     return dict(zip(instance.clause.variables, instance.values, strict=True))

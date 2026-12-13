@@ -252,6 +252,8 @@ class Counterexample:
 class Explanation:
     """Why the root atoms hold or not in the counterexample, as nodes in first-visit order.
 
+    The conditions of the atoms `expanded` are explained as well, as deep as the rest.
+
     A node appears once, however many reasons it serves. Presence is well founded, so it has no
     cycle; an absence can lead back to itself, which is an unfounded loop. `complete` says no
     branch stopped at `max_depth`.
@@ -263,11 +265,16 @@ class Explanation:
     minimality: Minimality
     max_depth: int | Limit
     complete: bool
+    expanded: frozenset[Handle] = frozenset()
+    """The atoms that hold whose conditions are explained too: each literal their rule negates."""
 
     def __post_init__(self) -> None:
         unexpanded = any(isinstance(node.reason, Unexpanded) for node in self.nodes)
         if self.complete == unexpanded:
             message = "an explanation is complete exactly when no node is unexpanded"
+            raise ValueError(message)
+        if not self.expanded <= {node.handle for node in self.nodes}:
+            message = "an expanded handle names a node of the explanation"
             raise ValueError(message)
 
 

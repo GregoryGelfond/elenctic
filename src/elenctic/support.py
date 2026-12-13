@@ -107,7 +107,9 @@ class _Explainer:
         atoms: frozenset[Symbol],
         counterexample: Counterexample,
         max_depth: int | Limit,
+        expanded: frozenset[Handle],
     ) -> None:
+        self._expanded = expanded
         self._instances = instances
         self._atoms = atoms
         self._counterexample = counterexample
@@ -239,6 +241,7 @@ class _Explainer:
             Minimality.NONE if self._unread_support else Minimality.SHORTEST,
             self._max_depth,
             complete,
+            self._expanded & nodes.keys(),
         )
 
     def _handle(self, task: _Task) -> Handle:
@@ -279,6 +282,8 @@ class _Explainer:
         if found is None:
             return Node(handle, str(atom), holds=True, reason=Unexplained(self._unread(atom))), []
         reason, below = self._supporting(found[0])
+        if handle in self._expanded and isinstance(reason, Derived):
+            below += _conditioned(found[0])
         alternatives = tuple(self._supporting(i)[0] for i in self._alternatives(atom))
         children = self._handles(below)
         node = Node(handle, str(atom), True, reason, children, alternatives)  # noqa: FBT003
@@ -471,6 +476,18 @@ _UNFORCED: Final = frozenset({Form.CHOICE, Form.DISJUNCTION})
 """The forms whose body holding does not force the atom: a choice, and a disjunction."""
 
 
+def _conditioned(instance: Instance) -> list[_Task]:
+    """Give the tasks that explain the literals an instance's body negates.
+
+    `not x` is explained by the absence of `x`, and `not not x` by its presence.
+    """
+    return [
+        _Absent(slot, 0) if part.negations == 1 else _Present(slot)
+        for part, slot in zip(instance.clause.body, instance.body, strict=True)
+        if part.kind is Kind.ATOM and part.negations > 0
+    ]
+
+
 def _named(handle: Handle, keys: Iterable[str]) -> list[Handle]:
     """Name each branch under a handle by its key, numbering the keys that repeat."""
     seen: dict[str, int] = {}
@@ -548,12 +565,17 @@ def _mentions(text: str, valuation: Valuation) -> bool:
     return re.search(rf"(?<![\w']){name}(?![\w'(])", text) is not None
 
 
-def explain(
+def explain(  # noqa: PLR0913
     instances: Instances,
     atoms: frozenset[Symbol],
     counterexample: Counterexample,
     roots: Sequence[Symbol],
     max_depth: int | Limit,
+    *,
+    expanded: frozenset[Handle] = frozenset(),
 ) -> Explanation:
-    """Explain each root atom in the answer set whose atoms (and recorded atoms) are `atoms`."""
-    return _Explainer(instances, atoms, counterexample, max_depth).explain(roots)
+    """Explain each root atom in the answer set whose atoms (and recorded atoms) are `atoms`.
+
+    The conditions of each atom `expanded` names are explained too.
+    """
+    return _Explainer(instances, atoms, counterexample, max_depth, expanded).explain(roots)

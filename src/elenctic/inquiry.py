@@ -5,14 +5,14 @@ a query's answer; `ask` answers a query over every answer set. Each opens the pr
 does: contained under its root, and run by the solver its contract names, if it has one.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from enum import Enum, IntEnum
 from pathlib import Path
 from typing import TypedDict, Unpack, overload
 
 from elenctic.determination import Range, Refutation
 from elenctic.engine import containment
-from elenctic.explanation import Counterexample, Explanation, Explanations, Outranked
+from elenctic.explanation import Counterexample, Explanation, Explanations, Handle, Outranked
 from elenctic.gates import hidden_in, lacks_objective, theoretical
 from elenctic.literals import Literal, Scenario, Symbol
 from elenctic.program import Fault, Locus, Program
@@ -129,6 +129,20 @@ class _Searched(TypedDict, total=False):
     allow_python: bool
 
 
+class _Explaining(_Searched, total=False):
+    """The atoms that hold whose conditions `why` explains in an answer set too."""
+
+    expanded: frozenset[Handle]
+
+
+@dataclass(frozen=True, slots=True)
+class _Reach:
+    """How far an answer set is explained: how many absences deep, and which conditions too."""
+
+    max_depth: int | Limit
+    expanded: frozenset[Handle]
+
+
 class _Warranted(_Searched, total=False):
     """The answer, and the binding, that `why` warrants."""
 
@@ -138,15 +152,19 @@ class _Warranted(_Searched, total=False):
 
 @overload
 def why(
-    program: Program, asked: Literal | Not | None, *, index: int, **given: Unpack[_Searched]
+    program: Program, asked: Literal | Not | None, *, index: int, **given: Unpack[_Explaining]
 ) -> Explanation | Outranked | Refutation | Ended | Fault: ...
 @overload
 def why(
-    program: Program, asked: Literal | Not | None, *, index: Index, **given: Unpack[_Searched]
+    program: Program, asked: Literal | Not | None, *, index: Index, **given: Unpack[_Explaining]
 ) -> Explanations | Refutation | Ended | Fault: ...
 @overload
 def why(
-    program: Program, asked: Literal | Not | None, *, index: int | Index, **given: Unpack[_Searched]
+    program: Program,
+    asked: Literal | Not | None,
+    *,
+    index: int | Index,
+    **given: Unpack[_Explaining],
 ) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault: ...
 @overload
 def why(
@@ -166,6 +184,7 @@ def why(  # noqa: PLR0913
     max_depth: int | Limit = Limit.UNBOUNDED,
     root: Path | None = None,
     allow_python: bool = False,
+    expanded: frozenset[Handle] = frozenset(),
 ) -> Why:
     """Explain why a ground literal holds, or not, in the `index`-th answer set of `scenario`.
 
@@ -175,9 +194,10 @@ def why(  # noqa: PLR0913
     Given no `index`, show what warrants the answer `asked` comes to as `ask` answers it in
     `mode`, or the answer of its binding to `values`, with its derivation in each witness. `over`
     counts all the answer sets or only the optima; `max_depth` bounds how many absences deep an
-    answer set is explained. Past the last one is a fault. An index of anything but a literal, or
-    its negation, or none, is a `TypeError`, as is no query and no index. A Python script in the
-    program is refused unless `allow_python`.
+    answer set is explained, and the conditions of the atoms `expanded` names are explained too,
+    as `Session.expand` explains them. Past the last one is a fault. An index of anything but a
+    literal, or its negation, or none, is a `TypeError`, as is no query and no index. A Python
+    script in the program is refused unless `allow_python`.
 
     Over the optima, a literal the answer set lacks, or a negation it falsifies, that a worse
     answer set satisfies is `Outranked`, unless some optimum satisfies it too.
@@ -197,9 +217,10 @@ def why(  # noqa: PLR0913
         answered = session_.answer(asked, scenario, over=over, mode=mode)
         return _noted(asked, session_, _warranted(session_, answered, values, scenario, max_depth))
     at, signed = inside
+    reach = _Reach(max_depth, expanded)
     if at is Index.EVERY:
-        return _in_each(session_, signed, scenario, over, max_depth)
-    return _in_one(session_, at, signed, (scenario, over), max_depth)
+        return _in_each(session_, signed, scenario, over, reach)
+    return _in_one(session_, at, signed, (scenario, over), reach)
 
 
 def _in_one(
@@ -207,14 +228,14 @@ def _in_one(
     at: int,
     signed: tuple[Literal, bool] | None,
     searched: tuple[Scenario, Range],
-    max_depth: int | Limit,
+    reach: _Reach,
 ) -> Explanation | Outranked | Refutation | Ended | Fault:
     """Explain the literal, or what it shows, in the `at`-th answer set; past the last, a fault."""
     scenario, over = searched
     found = session_.counterexample(at, scenario, over=over)
     if not isinstance(found, Counterexample):
         return _past(session_, at, scenario, over) if found is None else found
-    return _in(session_, signed, found, searched, max_depth)
+    return _in(session_, signed, found, searched, reach)
 
 
 def _in_each(
@@ -222,14 +243,14 @@ def _in_each(
     signed: tuple[Literal, bool] | None,
     scenario: Scenario,
     over: Range,
-    max_depth: int | Limit,
+    reach: _Reach,
 ) -> Explanations | Refutation | Ended:
     """Explain the literal, or what each shows, in every answer set the search reads."""
     read = session_.counterexamples(scenario, over=over)
     if not isinstance(read, tuple):
         return read
     found, cut = read
-    each = [_in(session_, signed, one, (scenario, over), max_depth) for one in found]
+    each = [_in(session_, signed, one, (scenario, over), reach) for one in found]
     ended = next((one for one in each if isinstance(one, Ended)), None)
     if ended is not None:
         return ended
@@ -241,16 +262,18 @@ def _in(
     signed: tuple[Literal, bool] | None,
     found: Counterexample,
     searched: tuple[Scenario, Range],
-    max_depth: int | Limit,
+    reach: _Reach,
 ) -> Explanation | Outranked | Ended:
     """Explain the literal in the answer set `found`, or, given none, each atom it shows."""
     scenario, over = searched
     if signed is None:
         shown = found.answer_set
-        return session_.explain(sorted(shown.shown & shown.atoms), found, max_depth=max_depth)
-    if over is Range.OPTIMAL:
-        return _in_an_optimum(session_, signed, found, scenario, max_depth)
-    return session_.explain((signed[0],), found, max_depth=max_depth)
+        roots = sorted(shown.shown & shown.atoms)
+    elif over is Range.OPTIMAL:
+        return _in_an_optimum(session_, signed, found, scenario, reach)
+    else:
+        roots = [signed[0]]
+    return session_.explain(roots, found, max_depth=reach.max_depth, expanded=reach.expanded)
 
 
 def _signed(asked: Query | None) -> tuple[Literal, bool] | None:
@@ -272,7 +295,7 @@ def _in_an_optimum(
     signed: tuple[Literal, bool],
     found: Counterexample,
     scenario: Scenario,
-    max_depth: int | Limit,
+    reach: _Reach,
 ) -> Explanation | Outranked | Ended:
     """Explain the literal in the optimum `found`; where it fails it, how it is outranked."""
     atom, holds = signed
@@ -280,11 +303,11 @@ def _in_an_optimum(
         wanted, none = frozenset({atom}), frozenset[Literal]()
         held, lacking = (wanted, none) if holds else (none, wanted)
         ranked = session_.outrank(
-            held, scenario, lacking=lacking, against=found, max_depth=max_depth
+            held, scenario, lacking=lacking, against=found, max_depth=reach.max_depth
         )
         if ranked is not None:
             return ranked
-    return session_.explain((atom,), found, max_depth=max_depth)
+    return session_.explain((atom,), found, max_depth=reach.max_depth, expanded=reach.expanded)
 
 
 def _warranted(

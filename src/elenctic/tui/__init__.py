@@ -8,7 +8,7 @@ from collections.abc import Callable
 from itertools import count
 
 from elenctic.determination import Range
-from elenctic.explanation import Explanation, Explanations, Outranked
+from elenctic.explanation import Explanation, Explanations, Handle, Outranked
 from elenctic.legend import ASK, WHY, Question, tally, titled
 from elenctic.literals import Literal
 from elenctic.patterns import Pattern
@@ -27,8 +27,9 @@ type Evidenced = Callable[[Entry, Finding, Depth], Finding | Fault | Internal]
 """Find a failed claim's evidence at a depth, or say why it cannot be found."""
 type Found = Explanation | Outranked | Explanations | outline.Unfound
 """What `why` finds for an atom: its explanation, how an objective outranks it, or why neither."""
-type Explained = Callable[[Depth], Found | Fault | Internal]
-"""Find why an atom holds, or not, at a depth, or say why there is nothing to explain."""
+type Explained = Callable[[Depth, frozenset[Handle]], Found | Fault | Internal]
+"""Find why an atom holds, or not, at a depth, the conditions of some atoms that hold explained
+too, or say why there is nothing to explain."""
 
 
 def _refused(
@@ -74,7 +75,7 @@ def run_view(  # noqa: PLR0913
         for entry in run.entries
     ]
 
-    def found(block: int, depth: Depth) -> list[Row]:
+    def found(block: int, depth: Depth, _expanded: frozenset[Handle]) -> list[Row]:
         entry, finding = claims[block]
         result = evidence(entry, finding, depth)
         if isinstance(result, Finding):
@@ -100,14 +101,14 @@ def why_view(  # noqa: PLR0913
     """Make the view of what `why` found, headed by what was `asked`; deeper explains it again."""
     glyphs = style.glyphs
 
-    def found(_block: int, depth: Depth) -> list[Row]:
-        again = explained(depth)
+    def found(_block: int, depth: Depth, expanded: frozenset[Handle]) -> list[Row]:
+        again = explained(depth, expanded)
         if isinstance(again, Fault | Internal):
             return _refused(diagnosed, again, text, source)
         return outline.explaining(again, glyphs, lines_of, own=source, over=over)
 
     rows = outline.why(asked, result, glyphs, lines_of, own=source, over=over)
-    return View(titled(WHY, source), (), rows, lines_of, max_depth, found)
+    return View(titled(WHY, source), (), rows, lines_of, max_depth, found, expands=True)
 
 
 def ask_view(  # noqa: PLR0913
@@ -119,7 +120,9 @@ def ask_view(  # noqa: PLR0913
     over: Range,
     lines_of: Lines,
     diagnosed: Diagnosed,
-    why_of: Callable[[Literal | Not | None, int, Depth], Found | Fault | Internal],
+    why_of: Callable[
+        [Literal | Not | None, int, Depth, frozenset[Handle]], Found | Fault | Internal
+    ],
     max_depth: Depth,
     text: str | None,
     unknown: bool = False,
@@ -131,10 +134,10 @@ def ask_view(  # noqa: PLR0913
     source = question.source
 
     def why(asking: Asking) -> View:
-        first = why_of(asking.literal, asking.index, max_depth)
+        first = why_of(asking.literal, asking.index, max_depth, frozenset())
         if isinstance(first, Fault | Internal):
             rows = _refused(diagnosed, first, text, source)
-            return View(titled(WHY, source), (), rows, lines_of, max_depth, lambda _b, _d: rows)
+            return View(titled(WHY, source), (), rows, lines_of, max_depth, lambda _b, _d, _e: rows)
         return why_view(
             source,
             str(asking.literal),
@@ -143,7 +146,7 @@ def ask_view(  # noqa: PLR0913
             over=over,
             lines_of=lines_of,
             diagnosed=diagnosed,
-            explained=lambda depth: why_of(asking.literal, asking.index, depth),
+            explained=lambda depth, expanded: why_of(asking.literal, asking.index, depth, expanded),
             max_depth=max_depth,
             text=text,
         )
@@ -151,7 +154,14 @@ def ask_view(  # noqa: PLR0913
     rows = outline.ask(question, query, result, style.glyphs, lines_of, unknown=unknown)
     command = WHY if isinstance(result, Warrant) else ASK
     return View(
-        titled(command, source), (), rows, lines_of, max_depth, lambda _b, _d: [], why, steps=False
+        titled(command, source),
+        (),
+        rows,
+        lines_of,
+        max_depth,
+        lambda _b, _d, _e: [],
+        why,
+        steps=False,
     )
 
 

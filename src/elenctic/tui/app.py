@@ -12,6 +12,7 @@ from functools import partial
 from threading import Event
 from typing import ClassVar, Final, override
 
+from rich.cells import cell_len
 from rich.style import Style as Look
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -20,18 +21,21 @@ from textual.containers import Horizontal, Vertical
 from textual.events import Resize
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, Input, Static, Tree
+from textual.widgets._footer import FooterKey
 
 from elenctic.branches import Again, Step
-from elenctic.explanation import Handle, Rule
+from elenctic.explanation import Derived, Handle, Reason, Rule
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     BENEATH,
     CANCELLED,
     FIND,
+    FOOTER_PRIORITY,
     KEYS,
     NO_STEP,
     NOT_FOUND,
     NOTHING_DEEPER,
+    NOTHING_TO_EXPAND,
     PAID,
     PENDING,
     PRESSED,
@@ -60,6 +64,7 @@ from elenctic.tui.places import (
 )
 from elenctic.tui.rows import lines, painted, text
 from elenctic.tui.theme import NAME, theme
+from elenctic.written import negates
 
 WIDE: Final = 100
 """The narrowest terminal the pane is shown in unless `s` asks for it."""
@@ -73,7 +78,8 @@ _MARGINS: Final = 4
 class View:
     """What one screen shows: a title, a status, the rows, and how to find more.
 
-    `evidence(block, depth)` finds the rows of an evidence block at a depth, by calling the library;
+    `evidence(block, depth, expanded)` finds the rows of an evidence block at a depth, those of the
+    atoms `expanded` names with their conditions explained, by calling the library;
     `why(asking)` makes the view of `why` on an answer set a query was answered in.
     """
 
@@ -82,12 +88,14 @@ class View:
     rows: list[Row]
     lines_of: Lines
     max_depth: int | Limit
-    evidence: Callable[[int, int | Limit], list[Row]]
+    evidence: Callable[[int, int | Limit, frozenset[Handle]], list[Row]]
     why: Callable[[Asking], View] | None = None
     claims: bool = False
     """The rows are sources and their claims, which `f` and `e` act on."""
     steps: bool = True
     """The rows can hold steps, which the pane shows and `+` takes deeper."""
+    expands: bool = False
+    """A step of an atom that holds can have its conditions explained, by `x`."""
 
 
 def _citing(row: Row | None) -> tuple[Row, tuple[Rule, str]] | None:
@@ -228,6 +236,8 @@ class Outline(Tree[Row]):
         self.viewer = viewer
         self.depths: dict[int, int | Limit] = {}
         """The depth each evidence block shown was found at."""
+        self.opened: dict[int, frozenset[Handle]] = {}
+        """The atoms whose conditions each evidence block shown explains too."""
         self.finding: set[int] = set()
         """The evidence blocks the library is finding."""
         self.asked = False
@@ -294,7 +304,7 @@ class Outline(Tree[Row]):
             self.show(rows, node)
             self.recited()
 
-        self.viewer.search(partial(self.view.evidence, block, depth), found, undo)
+        self.viewer.search(partial(self.view.evidence, block, depth, frozenset()), found, undo)
 
     def recited(self) -> None:
         """Show again what the selected row cites, now that rows have come in beneath it."""
@@ -410,20 +420,57 @@ class Outline(Tree[Row]):
             return True
         depth = self.depths.get(held.block, self.view.max_depth)
         further = depth + 1 if isinstance(depth, int) else depth
-        undo = self._waiting(held.holder, held.block)
-        found = partial(self._deepened, held, further, undo)
-        self.viewer.search(partial(self.view.evidence, held.block, further), found, undo)
+        self._find_again(held, further, self.opened.get(held.block, frozenset()))
         return True
 
+    def explain_conditions(self) -> bool:
+        """Explain the conditions of the selected step's atom too; `False` if it has none left."""
+        found = self._conditioning()
+        if found is None:
+            return False
+        held, handle = found
+        if held.block not in self.finding:
+            depth = self.depths.get(held.block, self.view.max_depth)
+            self._find_again(held, depth, self.opened.get(held.block, frozenset()) | {handle})
+        return True
+
+    def _conditioning(self) -> tuple[_Held, Handle] | None:
+        """Find the selected step and its block, if its atom has a `not` condition to explain."""
+        node = self.cursor_node
+        about = None if node is None or node.data is None else node.data.about
+        if not (isinstance(about, Drawn) and isinstance(about.line, Step)):
+            return None
+        step = about.line.node
+        holder = holding(node, about.block)
+        opened = self.opened.get(about.block, frozenset())
+        if (
+            holder is None
+            or holder.data is None
+            or step.handle in opened
+            or not _negating(step.reason)
+        ):
+            return None
+        return _Held(holder, holder.data, about.block), step.handle
+
+    def _find_again(self, held: _Held, depth: int | Limit, opened: frozenset[Handle]) -> None:
+        """Find a block again, at a depth, the conditions of the atoms `opened` explained too."""
+        undo = self._waiting(held.holder, held.block)
+        found = partial(self._deepened, held, (depth, opened), undo)
+        self.viewer.search(partial(self.view.evidence, held.block, depth, opened), found, undo)
+
     async def _deepened(
-        self, held: _Held, further: int | Limit, undo: Callable[[], None], rows: list[Row]
+        self,
+        held: _Held,
+        reach: tuple[int | Limit, frozenset[Handle]],
+        undo: Callable[[], None],
+        rows: list[Row],
     ) -> None:
-        """Show the block found one step deeper, the cursor kept on its row if it was beneath."""
+        """Show the block found again, the cursor kept on its row if it was beneath."""
         undo()
         at = self.cursor_node
         moved = at is not None and is_beneath(at, held.holder)
         place = None if at is None else place_of(held.holder, at)
-        self.depths[held.block] = further
+        self.depths[held.block], self.opened[held.block] = reach
         held.holder.remove_children()
         held.row.children = rows
         self.show(rows, held.holder)
@@ -457,12 +504,69 @@ class Keys(ModalScreen[None]):
         yield shown
 
 
+class Fitted(Footer):
+    """The footer, fitted to the width of the terminal.
+
+    Its keys are shown as they are while they fit; then compactly, with less space between them;
+    then only those that matter most, `FOOTER_PRIORITY` says which, still in the order they are
+    bound. `esc`, `?` and `q` are the last to go.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._keys: list[FooterKey] = []
+        self._shown: tuple[bool, int] | None = None
+
+    @override
+    def compose(self) -> ComposeResult:
+        self._keys = [each for each in super().compose() if isinstance(each, FooterKey)]
+        kept, compact = fit(self._keys, self.screen.size.width)
+        self._shown = (compact, len(kept))
+        self.set_reactive(Footer.compact, compact)
+        self.set_class(compact, "-compact")
+        yield from kept
+
+    def on_resize(self, event: Resize) -> None:
+        kept, compact = fit(self._keys, event.size.width)
+        if (compact, len(kept)) != self._shown:
+            self.call_after_refresh(self.recompose)
+
+
+def fit(keys: list[FooterKey], width: int) -> tuple[list[FooterKey], bool]:
+    """Fit the keys to a width: all, or compactly the ones that matter most; `True` if compact.
+
+    A width of nothing is not yet known: every key is kept.
+    """
+    if width <= 0 or sum(_cost(each, compact=False) for each in keys) <= width:
+        return keys, False
+    rank = {action: place for place, action in enumerate(FOOTER_PRIORITY)}
+    kept: list[FooterKey] = []
+    room = width
+    for each in sorted(keys, key=lambda key: rank.get(_action(key), len(rank))):
+        room -= _cost(each, compact=True)
+        if room < 0:
+            break
+        kept.append(each)
+    return [each for each in keys if each in kept], True
+
+
+def _action(key: FooterKey) -> str:
+    """Name the action of a key as `KEYS` does."""
+    return key.action.removeprefix("app.")
+
+
+def _cost(key: FooterKey, *, compact: bool) -> int:
+    """Count the columns a key takes: its key and its word, and the space around them."""
+    return cell_len(key.key_display) + cell_len(key.description) + (2 if compact else 3)
+
+
 class Viewing(Screen[None]):
     """A screen of one view: its title, its tree, the pane, and the search."""
 
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("s", "spans", KEYS["spans"], key_display=PRESSED["spans"]),
         Binding("plus", "deeper", KEYS["deeper"], key_display=PRESSED["deeper"]),
+        Binding("x", "expand", KEYS["expand"], key_display=PRESSED["expand"]),
         Binding("slash", "find", KEYS["find"], key_display=PRESSED["find"]),
         Binding("n", "next", KEYS["next"], key_display=PRESSED["next"]),
         Binding("f", "failures", KEYS["failures"], key_display=PRESSED["failures"]),
@@ -502,7 +606,7 @@ class Viewing(Screen[None]):
                 yield Static(id="cited")
                 yield Static(id="quote")
         yield Input(placeholder=FIND, id="find")
-        yield Footer()
+        yield Fitted()
 
     @property
     def outline(self) -> Outline:
@@ -607,6 +711,8 @@ class Viewing(Screen[None]):
         """Whether an action applies to this view: `f` and `e` to claims, `s` and `+` to steps."""
         if action in {"failures", "every"}:
             return self.view.claims
+        if action == "expand":
+            return self.view.expands
         return self.view.steps or action not in {"spans", "deeper"}
 
     @override
@@ -623,6 +729,10 @@ class Viewing(Screen[None]):
     def action_deeper(self) -> None:
         if not self.outline.deeper():
             self.notify(NOTHING_DEEPER)
+
+    def action_expand(self) -> None:
+        if not self.outline.explain_conditions():
+            self.notify(NOTHING_TO_EXPAND)
 
     def action_find(self) -> None:
         found = self.query_one("#find", Input)
@@ -714,3 +824,8 @@ _PLAIN: Final = Style(Color.OFF, Glyphs.PLAIN)
 
 def _plain(row: Row) -> str:
     return painted(row, _PLAIN)
+
+
+def _negating(reason: Reason) -> bool:
+    """Say whether a reason is a rule instance with a `not` condition."""
+    return isinstance(reason, Derived) and any(map(negates, reason.conditions))
