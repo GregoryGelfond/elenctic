@@ -12,7 +12,14 @@ from typing import TypedDict, Unpack, overload
 
 from elenctic.determination import Range, Refutation
 from elenctic.engine import containment
-from elenctic.explanation import Counterexample, Explanation, Explanations, Handle, Outranked
+from elenctic.explanation import (
+    Contradiction,
+    Counterexample,
+    Explanation,
+    Explanations,
+    Handle,
+    Outranked,
+)
 from elenctic.gates import hidden_in, lacks_objective, theoretical
 from elenctic.literals import Literal, Scenario, Symbol
 from elenctic.program import Fault, Locus, Program
@@ -24,9 +31,11 @@ from elenctic.session import Session, session
 from elenctic.spans import Span, failure
 from elenctic.verdicts import Ended
 
-type Why = Explanation | Outranked | Explanations | Warrant | Refutation | Ended | Fault
+type Why = (
+    Explanation | Outranked | Explanations | Warrant | Contradiction | Refutation | Ended | Fault
+)
 """What `why` comes to: the explanation, or the ranking that outranks what was asked, or those
-of every answer set, or the warrant, or why there is none."""
+of every answer set, or the warrant, or why there is none: the constraints to blame, if any are."""
 type Ask = Answered | Refutation | Ended | Fault
 """What `ask` comes to: the answer, or why there is none."""
 
@@ -49,6 +58,8 @@ class WhyExit(IntEnum):
         match result:
             case Explanation() | Outranked() | Warrant():
                 return cls.EXPLAINED
+            case Contradiction():
+                return cls.FAULT
             case Explanations():
                 return cls.EXPLAINED if result.cut is None else cls.ENDED
             case Ended():
@@ -153,11 +164,11 @@ class _Warranted(_Searched, total=False):
 @overload
 def why(
     program: Program, asked: Literal | Not | None, *, index: int, **given: Unpack[_Explaining]
-) -> Explanation | Outranked | Refutation | Ended | Fault: ...
+) -> Explanation | Outranked | Contradiction | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program, asked: Literal | Not | None, *, index: Index, **given: Unpack[_Explaining]
-) -> Explanations | Refutation | Ended | Fault: ...
+) -> Explanations | Contradiction | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program,
@@ -165,11 +176,11 @@ def why(
     *,
     index: int | Index,
     **given: Unpack[_Explaining],
-) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault: ...
+) -> Explanation | Outranked | Explanations | Contradiction | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program, asked: Query, *, index: None = None, **given: Unpack[_Warranted]
-) -> Warrant | Refutation | Ended | Fault: ...
+) -> Warrant | Contradiction | Refutation | Ended | Fault: ...
 def why(  # noqa: PLR0913
     program: Program,
     asked: Query | None,
@@ -229,12 +240,14 @@ def _in_one(
     signed: tuple[Literal, bool] | None,
     searched: tuple[Scenario, Range],
     reach: _Reach,
-) -> Explanation | Outranked | Refutation | Ended | Fault:
+) -> Explanation | Outranked | Contradiction | Refutation | Ended | Fault:
     """Explain the literal, or what it shows, in the `at`-th answer set; past the last, a fault."""
     scenario, over = searched
     found = session_.counterexample(at, scenario, over=over)
     if not isinstance(found, Counterexample):
-        return _past(session_, at, scenario, over) if found is None else found
+        if found is None:
+            return _past(session_, at, scenario, over)
+        return _blamed(session_, found, scenario, reach.max_depth)
     return _in(session_, signed, found, searched, reach)
 
 
@@ -244,11 +257,11 @@ def _in_each(
     scenario: Scenario,
     over: Range,
     reach: _Reach,
-) -> Explanations | Refutation | Ended:
+) -> Explanations | Contradiction | Refutation | Ended:
     """Explain the literal, or what each shows, in every answer set the search reads."""
     read = session_.counterexamples(scenario, over=over)
     if not isinstance(read, tuple):
-        return read
+        return _blamed(session_, read, scenario, reach.max_depth)
     found, cut = read
     each = [_in(session_, signed, one, (scenario, over), reach) for one in found]
     ended = next((one for one in each if isinstance(one, Ended)), None)
@@ -316,15 +329,24 @@ def _warranted(
     values: tuple[Symbol, ...],
     scenario: Scenario,
     max_depth: int | Limit,
-) -> Warrant | Refutation | Ended | Fault:
+) -> Warrant | Contradiction | Refutation | Ended | Fault:
     """Show what warrants an answer, or its binding to `values`; a refused one is a fault."""
     if not isinstance(answered, Answered):
-        return answered
+        return _blamed(session_, answered, scenario, max_depth)
     try:
         return session_.warrant(answered, values, scenario, max_depth=max_depth)
     except ValueError as refused:
         where = Span.whole("values", "")
         return Fault(Locus.REQUEST, (failure(where, str(refused)),))
+
+
+def _blamed(
+    session_: Session, found: Refutation | Ended, scenario: Scenario, max_depth: int | Limit
+) -> Contradiction | Refutation | Ended:
+    """Blame the constraints that leave `scenario` no answer set, if any are to blame."""
+    if isinstance(found, Ended):
+        return found
+    return session_.blame(found, scenario, max_depth=max_depth)
 
 
 def _past(session_: Session, index: int, scenario: Scenario, over: Range) -> Fault:

@@ -91,6 +91,18 @@ class Reading:
     def theory(self) -> str:
         return f"{self.prefix}_theory"
 
+    @property
+    def body(self) -> str:
+        return f"{self.prefix}_body"
+
+    @property
+    def switch(self) -> str:
+        return f"{self.prefix}_switch"
+
+    @property
+    def candidate(self) -> str:
+        return f"{self.prefix}_candidate"
+
 
 _KEPT: Final = frozenset(
     {ASTType.Program, ASTType.Definition, ASTType.Defined, ASTType.External, ASTType.Script}
@@ -130,16 +142,32 @@ def _after_separator(source: Source, span: Span) -> Position:
     return span.start
 
 
-def read(statements: Sequence[AST], source: Source) -> Reading:
-    """Read statements into clauses and weak constraints, and the relaxation that grounds them."""
+def named(statements: Sequence[AST]) -> tuple[str, str]:
+    """Name what the predicates, then the variables, elenctic adds to the statements begin with."""
     written = "\n".join(str(statement) for statement in statements)
-    reading = Reading(_apart(written, _BASE), _apart(written, _FRESH))
+    return _apart(written, _BASE), _apart(written, _FRESH)
+
+
+def rule_of(source: Source, index: int, statement: AST) -> Rule:
+    """Locate the `index`-th statement in the program, with its text as written."""
+    span = source.placed(tree.span(statement))
+    return Rule(index, span, source.text(span))
+
+
+def read(
+    statements: Sequence[AST], source: Source, names: tuple[str, str] | None = None
+) -> Reading:
+    """Read statements into clauses and weak constraints, and the relaxation that grounds them.
+
+    The `names` the predicates and variables it adds begin with are `named` from the statements,
+    unless given.
+    """
+    reading = Reading(*(names or named(statements)))
     minimized = _minimize_rules(statements, source)
     for index, statement in enumerate(statements):
         match tree.kind(statement):
             case ASTType.Rule:
-                span = source.placed(tree.span(statement))
-                rule = Rule(index, span, source.text(span))
+                rule = rule_of(source, index, statement)
                 for piece in statement.unpool():
                     _read_rule(reading, rule, anonymous_named(piece, reading.fresh))
             case ASTType.Minimize:

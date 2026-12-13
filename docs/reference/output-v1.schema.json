@@ -29,6 +29,9 @@
           "$ref": "#/$defs/warrant"
         },
         {
+          "$ref": "#/$defs/contradiction"
+        },
+        {
           "$ref": "#/$defs/these"
         },
         {
@@ -521,6 +524,52 @@
       },
       "additionalProperties": false
     },
+    "blamed": {
+      "type": "object",
+      "required": [
+        "kind",
+        "rule",
+        "substitution",
+        "instance",
+        "bounds",
+        "explanation"
+      ],
+      "properties": {
+        "kind": {
+          "const": "blamed"
+        },
+        "rule": {
+          "$ref": "#/$defs/rule"
+        },
+        "substitution": {
+          "type": "string"
+        },
+        "instance": {
+          "type": "string"
+        },
+        "bounds": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/bounds"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "explanation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/explanation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "blocked": {
       "type": "object",
       "required": [
@@ -582,6 +631,55 @@
           "items": {
             "$ref": "#/$defs/taken_at"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "bounds": {
+      "type": "object",
+      "required": [
+        "kind",
+        "lower",
+        "upper",
+        "candidates",
+        "held"
+      ],
+      "properties": {
+        "kind": {
+          "const": "bounds"
+        },
+        "lower": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upper": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidates": {
+          "type": "integer"
+        },
+        "held": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -734,6 +832,43 @@
         },
         "span": {
           "$ref": "#/$defs/span"
+        }
+      },
+      "additionalProperties": false
+    },
+    "contradiction": {
+      "type": "object",
+      "required": [
+        "kind",
+        "refutation",
+        "constraints",
+        "minimal"
+      ],
+      "properties": {
+        "kind": {
+          "const": "contradiction"
+        },
+        "refutation": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/these"
+            },
+            {
+              "$ref": "#/$defs/not_these"
+            },
+            {
+              "$ref": "#/$defs/no_assumptions"
+            }
+          ]
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blamed"
+          }
+        },
+        "minimal": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -1233,6 +1368,9 @@
             },
             {
               "$ref": "#/$defs/outranked"
+            },
+            {
+              "$ref": "#/$defs/contradiction"
             },
             {
               "$ref": "#/$defs/ended"

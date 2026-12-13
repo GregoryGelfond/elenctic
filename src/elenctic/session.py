@@ -10,11 +10,12 @@ from dataclasses import dataclass, replace
 from functools import cache, partial
 from typing import Final, override
 
+from clingo import Function, SymbolType
 from clingo import Model as ClingoModel
 from clingo.ast import AST
 
 from elenctic import failures
-from elenctic.clauses import Kind
+from elenctic.clauses import Guard, Kind, ground_text
 from elenctic.contract import Asks, Claim, Entails, Satisfiable, Solver
 from elenctic.determination import (
     AnswerSet,
@@ -35,11 +36,15 @@ from elenctic.determination import (
 )
 from elenctic.engine import Controlled, controlled, parsed, possible_atoms, sources
 from elenctic.explanation import (
+    Blamed,
+    Bounds,
+    Contradiction,
     Counterexample,
     Derived,
     Evidence,
     Explanation,
     Handle,
+    Node,
     Outranked,
     Paid,
     Sense,
@@ -47,7 +52,7 @@ from elenctic.explanation import (
 from elenctic.grounded import Grounded
 from elenctic.instances import Instances, Payment, instances, unmatched
 from elenctic.literals import Assumption, Atoms, Literal, Scenario, Symbol, is_function
-from elenctic.program import Fault, Program
+from elenctic.program import Fault, Locus, Program
 from elenctic.query import (
     REFUTED,
     Answer,
@@ -73,10 +78,22 @@ from elenctic.query import (
     settles,
     witnessed,
 )
-from elenctic.relaxation import Reading, read
-from elenctic.search import KEEP_ALL, KEEP_NONE, Interrupt, Keep, Limit, Limits, Seen, seen
+from elenctic.relaxation import Reading, named, read
+from elenctic.search import (
+    KEEP_ALL,
+    KEEP_NONE,
+    Cut,
+    Interrupt,
+    Keep,
+    Limit,
+    Limits,
+    Request,
+    Seen,
+    seen,
+)
 from elenctic.substitution import Substitution
 from elenctic.support import explain
+from elenctic.switches import Switch, Switching, switch
 from elenctic.terms import Variable
 from elenctic.verdicts import Ended, Finding, Report, Verdict
 
@@ -90,6 +107,7 @@ class _Prepared:
 
     reading: Reading | None = None
     instances: Instances | None = None
+    switching: Switching | None = None
 
 
 def _one(_found: list[Seen]) -> bool:
@@ -125,7 +143,7 @@ class Session(Grounded):
     so the session goes on to read in the order a fresh one does, and numbers as `why` does.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         grounded: Controlled,
         instances: Instances,
@@ -133,6 +151,8 @@ class Session(Grounded):
         limits: Limits,
         interrupt: Interrupt | None,
         apart: Callable[[str], Grounded],
+        switched: Callable[[], Session | Fault] | None = None,
+        switching: Switching | None = None,
     ) -> None:
         super().__init__(grounded.control, grounded.facts, grounded.theory)
         self._instances = instances
@@ -141,6 +161,8 @@ class Session(Grounded):
         self.limits = limits
         self.interrupt = interrupt
         self._apart = cache(apart)
+        self._switched = cache(switched or _unswitched)
+        self._switching = switching
         self._recorded: dict[AnswerSet, frozenset[Symbol]] = {}
         self._readings: dict[Scenario, _Reading | Refutation] = {}
         self._optimized: dict[Scenario, Determination[Optimized]] = {}
@@ -336,6 +358,140 @@ class Session(Grounded):
             case _:
                 return None
 
+    def blame(
+        self,
+        refutation: Refutation,
+        scenario: Scenario = frozenset(),
+        *,
+        max_depth: int | Limit = Limit.UNBOUNDED,
+    ) -> Contradiction | Refutation:
+        """Name the constraint and choice-bound instances that, together, leave no answer set.
+
+        `refutation` is why `scenario` has none; it is given back as it is when no switched
+        constraint is to blame: the rules, the theory, or the scenario alone leave none. The
+        instances are shrunk one at a time within the session's limits; the blame is `minimal`
+        unless they cut it short. Each is explained, `max_depth` absences deep, where it fires in an
+        answer set of the program without them, or, if it has none, without any switch at all.
+        """
+        switched = self._switched()
+        if isinstance(switched, Fault):
+            return refutation
+        return switched.blamed(refutation, scenario, max_depth)
+
+    def blamed(
+        self, refutation: Refutation, scenario: Scenario, max_depth: int | Limit
+    ) -> Contradiction | Refutation:
+        """Blame, as `blame` does, on the switched grounding this session is."""
+        if self._switching is None:
+            message = "only a switched session blames its constraints"
+            raise ValueError(message)
+        reading = self._instances.reading
+        every = frozenset(
+            Assumption(Literal.of(atom.symbol), holds=False)
+            for atom in self._control.symbolic_atoms.by_signature(reading.switch, 3)
+        )
+        cut = Request(scenario, self.limits, self.interrupt).cutter()
+        found = self._contradicts(scenario | every, cut)
+        kept = found & every if isinstance(found, frozenset) else frozenset[Assumption]()
+        kept, minimal = self._shrink(scenario, kept, every, cut)
+        if not kept:
+            return refutation
+        witness = self._witness(scenario | (every - kept)) or self._witness(scenario)
+        blamed = tuple(
+            self._blamed_one(each.literal.symbol, self._switching, witness, max_depth)
+            for each in sorted(kept)
+        )
+        return Contradiction(refutation, blamed, minimal)
+
+    def _shrink(
+        self,
+        scenario: Scenario,
+        kept: frozenset[Assumption],
+        every: frozenset[Assumption],
+        cut: Cut,
+    ) -> tuple[frozenset[Assumption], bool]:
+        """Drop each switch the rest still contradict without, taking each smaller core found."""
+        for each in sorted(kept):
+            if each not in kept:
+                continue
+            match self._contradicts(scenario | (kept - {each}), cut):
+                case frozenset() as smaller:
+                    kept = smaller & every
+                case Truncation():
+                    return kept, False
+                case None:
+                    pass
+        return kept, True
+
+    def _witness(self, scenario: Scenario) -> Counterexample | None:
+        """Find an answer set under `scenario`, which relaxes the blamed switches."""
+        limits = replace(self.limits, max_answer_sets=1)
+        found = self.solve(scenario, limits=limits, interrupt=self.interrupt)
+        if not isinstance(found, Consistent):
+            return None
+        return Counterexample(found.evidence.first, 1, None)
+
+    def _blamed_one(
+        self,
+        symbol: Symbol,
+        switching: Switching,
+        witness: Counterexample | None,
+        max_depth: int | Limit,
+    ) -> Blamed:
+        """Read the instance a switch names, its bounds, and why its body holds in the witness."""
+        number, values, guards = symbol.arguments
+        switch = switching.switches[number.number]
+        bound = dict(zip(switch.variables, values.arguments, strict=True))
+        substitution = Substitution({Variable(n): v for n, v in bound.items()})
+        atoms = frozenset[Symbol]() if witness is None else self._atoms(witness.answer_set)
+        fired = witness is not None and symbol in atoms
+        return Blamed(
+            switch.rule,
+            substitution,
+            ground_text(switch.piece, bound),
+            self._bounds(switch, (number, values), guards, atoms if witness else None),
+            self._fired((number, values), witness, max_depth) if fired and witness else None,
+        )
+
+    def _bounds(
+        self,
+        switch: Switch,
+        key: tuple[Symbol, Symbol],
+        guards: Symbol,
+        atoms: frozenset[Symbol] | None,
+    ) -> Bounds | None:
+        """Read a choice instance's bounds, its elements, and those that hold in the witness."""
+        if not switch.guards:
+            return None
+        lower, upper = limits_of(switch.guards, guards)
+        possible = self._control.symbolic_atoms.by_signature(self._instances.reading.candidate, 3)
+        candidates = [
+            atom.symbol
+            for atom in possible
+            if atom.literal != 0 and tuple(atom.symbol.arguments[:2]) == key
+        ]
+        held = None
+        if atoms is not None:
+            held = sum(1 for each in candidates if each in atoms and each.arguments[2] in atoms)
+        return Bounds(lower, upper, len(candidates), held)
+
+    def _fired(
+        self, key: tuple[Symbol, Symbol], witness: Counterexample, max_depth: int | Limit
+    ) -> Explanation:
+        """Explain why an instance's body holds in the witness: what its body atom rests on."""
+        body = Function(self._instances.reading.body, list(key))
+        explained = self.explain([Literal.of(body)], witness, max_depth=max_depth)
+        (root,) = explained.roots
+        if isinstance(_node(explained, root).reason, Derived):
+            explained = self.expand(explained, root)
+        node = _node(explained, root)
+        return replace(
+            explained,
+            roots=node.children,
+            nodes=tuple(each for each in explained.nodes if each.handle != root),
+            expanded=explained.expanded - {root},
+        )
+
     def evidence(
         self, finding: Finding, *, max_depth: int | Limit = Limit.UNBOUNDED
     ) -> Evidence | Ended | None:
@@ -348,12 +504,7 @@ class Session(Grounded):
         claim = finding.claim
         match claim.reading:
             case Satisfiable(expected=True):
-                found = self.solve(
-                    claim.scenario,
-                    limits=replace(self.limits, max_answer_sets=1),
-                    interrupt=self.interrupt,
-                )
-                return found.refutation if isinstance(found, Inconsistent) else None
+                return self._unsatisfied(claim, max_depth)
             case Satisfiable():
                 return self._first(claim, max_depth)
             case Entails() as entails:
@@ -362,6 +513,17 @@ class Session(Grounded):
                 return self._asks(claim, asks, max_depth)
             case _:
                 return None
+
+    def _unsatisfied(
+        self, claim: Claim, max_depth: int | Limit
+    ) -> Contradiction | Refutation | None:
+        """Refute a scenario expected to have an answer set, and blame its constraints."""
+        found = self.solve(
+            claim.scenario, limits=replace(self.limits, max_answer_sets=1), interrupt=self.interrupt
+        )
+        if not isinstance(found, Inconsistent):
+            return None
+        return self.blame(found.refutation, claim.scenario, max_depth=max_depth)
 
     def counterexample(
         self, index: int = 1, scenario: Scenario = frozenset(), *, over: Range = Range.ALL
@@ -716,6 +878,38 @@ def _bound(answers: Answers, values: tuple[Symbol, ...], cut: Truncation | None)
     return found
 
 
+def _node(explanation: Explanation, handle: Handle) -> Node:
+    return next(node for node in explanation.nodes if node.handle == handle)
+
+
+def _unswitched() -> Fault:
+    """Refuse to switch a session that was not given the means to."""
+    return Fault(Locus.REQUEST, ())
+
+
+def limits_of(guards: Sequence[Guard], terms: Symbol) -> tuple[int | None, int | None]:
+    """Read the least and most elements a choice instance allows from its ground guard terms.
+
+    `terms` are written as `guard_terms` writes them, left then right; a bound that is not a
+    number sets no limit.
+    """
+    lower: int | None = None
+    upper: int | None = None
+    for guard in guards:
+        (value,) = terms.arguments[0 if guard.left else 1].arguments
+        if value.type is not SymbolType.Number:
+            continue
+        bound = value.number
+        match guard.operator:
+            case ">=" | ">":
+                lower = bound + (guard.operator == ">")
+            case "<=" | "<":
+                upper = bound - (guard.operator == "<")
+            case _:
+                lower = upper = bound
+    return lower, upper
+
+
 def _none(_at: int, _answer_set: AnswerSet) -> bool:
     """Want no answer set in particular, so the search reads them all."""
     return False
@@ -751,30 +945,40 @@ def _paid(payments: Iterable[Payment]) -> tuple[Paid, ...]:
     )
 
 
-def session(
+def session(  # noqa: PLR0913
     program: Program,
     solver: Solver = Solver.CLINGO,
     *,
     limits: Limits = Limits(),
     interrupt: Interrupt | None = None,
     allow_python: bool = False,
+    switched: bool = False,
 ) -> Session | Fault:
     """Ground `program` for `solver` into a session that can explain it, or say why it cannot be.
 
     A Python script in it is refused unless `allow_python`; allowed, each grounding runs it afresh.
+    A `switched` session grounds the program with its constraints and choice bounds switched, so
+    that it can blame them.
     """
     prepared = _Prepared()
     source = sources(program)
 
+    def kept(statements: Sequence[AST]) -> Sequence[AST]:
+        if not switched:
+            return statements
+        prepared.switching = switch(statements, source, Reading(*named(statements)))
+        return prepared.switching.grounded
+
     def extend(statements: Sequence[AST]) -> Sequence[AST]:
-        reading = read(statements, source)
+        bodies = () if prepared.switching is None else prepared.switching.bodies
+        reading = read([*statements, *bodies], source, named(statements))
         found = instances(
             reading, possible_atoms("\n".join(reading.relaxation), allow_python=allow_python)
         )
         prepared.reading, prepared.instances = reading, found
         return parsed("\n".join([*reading.solving, *found.binding()]))
 
-    grounded = controlled(program, solver, extend, allow_python=allow_python)
+    grounded = controlled(program, solver, extend, allow_python=allow_python, kept=kept)
     if isinstance(grounded, Fault):
         return grounded
     if prepared.instances is None:
@@ -786,6 +990,16 @@ def session(
         limits=limits,
         interrupt=interrupt,
         apart=partial(_apart, program, solver, allow_python=allow_python),
+        switched=partial(
+            session,
+            program,
+            solver,
+            limits=limits,
+            interrupt=interrupt,
+            allow_python=allow_python,
+            switched=True,
+        ),
+        switching=prepared.switching,
     )
 
 

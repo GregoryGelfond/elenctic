@@ -50,9 +50,14 @@ def symbol(node: AST) -> Symbol:
     return _field(node, "symbol", Symbol)
 
 
+def location(node: AST) -> Location:
+    """Return where clingo says `node` was written, as clingo has it."""
+    return _field(node, "location", Location)
+
+
 def span(node: AST) -> Span:
     """Return where clingo says `node` was written: the name it reports, columns in UTF-8 bytes."""
-    return placed(_field(node, "location", Location))
+    return placed(location(node))
 
 
 def placed(location: Location) -> Span:

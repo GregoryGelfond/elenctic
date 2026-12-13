@@ -336,9 +336,53 @@ class Outranked:
         return self.senses[self.priorities.index(priority)]
 
 
-type Evidence = Explanation | Refutation | Outranked
-"""What bears on a failed claim: why it fails in a counterexample, a clash of its assumptions, or
-an objective that outranks what it expects."""
+@dataclass(frozen=True, slots=True)
+class Bounds:
+    """The bounds a choice instance's head must meet, and how many of its elements count.
+
+    `lower` and `upper` are the least and most elements it allows, `None` where it sets none.
+    `candidates` are the elements the grounding has for the instance; `held`, in the answer set
+    the blame is witnessed in, are those that hold there, the count the bounds judge.
+    """
+
+    lower: int | None
+    upper: int | None
+    candidates: int
+    held: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Blamed:
+    """An instance of an integrity constraint, or of a bounded choice, that rules answer sets out.
+
+    It is `rule` under `substitution`, written as its `instance`. A choice has its `bounds`. The
+    `explanation` says why its body holds in an answer set of the program without the constraints
+    blamed, where it fires: `None` when there is none such, or it does not fire there.
+    """
+
+    rule: Rule
+    substitution: Substitution
+    instance: str
+    bounds: Bounds | None = None
+    explanation: Explanation | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Contradiction:
+    """No answer set exists, as `refutation` says, and these `constraints` together are to blame.
+
+    Without any one of them some answer set exists, when `minimal`; the search was cut before it
+    could show that, otherwise.
+    """
+
+    refutation: Refutation
+    constraints: tuple[Blamed, ...]
+    minimal: bool = True
+
+
+type Evidence = Explanation | Refutation | Outranked | Contradiction
+"""What bears on a failed claim: why it fails in a counterexample, a clash of its assumptions, the
+constraints to blame for it, or an objective that outranks what it expects."""
 
 
 @dataclass(frozen=True, slots=True)

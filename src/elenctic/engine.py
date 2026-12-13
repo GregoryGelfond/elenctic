@@ -507,9 +507,17 @@ class Controlled:
 
 
 def controlled(
-    program: Program, solver: Solver, extend: Extension = _nothing, *, allow_python: bool = False
+    program: Program,
+    solver: Solver,
+    extend: Extension = _nothing,
+    *,
+    allow_python: bool = False,
+    kept: Extension = tuple,
 ) -> Controlled | Fault:
     """Ground `program` and what `extend` adds to it for `solver`, or say why it cannot be.
+
+    The statements grounded in the program's place are those `kept` makes of them, all unless it
+    says otherwise; it is asked before `extend`.
 
     A Python script is refused unless `allow_python`; allowed, it runs in a namespace of this
     grounding's own.
@@ -536,7 +544,7 @@ def controlled(
             if not allow_python and (script := unallowed(statements)) is not None:
                 return Fault(Locus.PROGRAM, (_relocated(script, source),))
             with ProgramBuilder(control) as builder:
-                for statement in (*statements, *extend(statements)):
+                for statement in (*kept(statements), *extend(statements)):
                     theory.rewrite(handed(statement), builder.add)
             control.ground([("base", [])])
             theory.prepare(control)
