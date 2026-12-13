@@ -497,6 +497,7 @@ KEYS: Final[Mapping[str, str]] = {
     "go": "go to",
     "spans": "spans",
     "deeper": "deeper",
+    "expand": "conditions",
     "find": "find",
     "next": "next",
     "failures": "failures only",
@@ -506,6 +507,23 @@ KEYS: Final[Mapping[str, str]] = {
     "quit": "quit",
 }
 """The words of the interactive view's keys, by the action each one takes."""
+FOOTER_PRIORITY: Final = (
+    "quit",
+    "back",
+    "keys",
+    "find",
+    "deeper",
+    "expand",
+    "spans",
+    "failures",
+    "every",
+    "next",
+    "go",
+    "open",
+    "close",
+)
+"""The keys of the interactive view's footer, the one that matters most first: those a narrow
+terminal keeps."""
 PRESSED: Final[Mapping[str, str]] = {
     "up": "↑ k",
     "down": "↓ j",
@@ -514,6 +532,7 @@ PRESSED: Final[Mapping[str, str]] = {
     "go": "enter",
     "spans": "s",
     "deeper": "+",
+    "expand": "x",
     "find": "/",
     "next": "n",
     "failures": "f",
@@ -542,6 +561,7 @@ FIND: Final = "find a literal"
 """The prompt of the interactive view's search."""
 NOT_FOUND: Final = "not found"
 NOTHING_DEEPER: Final = "no branch stops at its depth: there is nothing deeper"
+NOTHING_TO_EXPAND: Final = "the selected step has no `not` condition left to explain"
 """What the interactive view says when asked to go deeper than a complete explanation."""
 BENEATH: Final = "first step beneath:"
 """What the pane says above a rule cited below the selected row, when that row cites none."""

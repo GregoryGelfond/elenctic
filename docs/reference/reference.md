@@ -296,14 +296,17 @@ terminal's grey.
 | ⏎ | a shared row: go to its first row; an answer set `ask` or `why` of a query names: `why` on it; else open or close |
 | `s` | show or hide the pane: the rule the selected row cites, or the first cited below it |
 | `+` | explain the selected step's block one step deeper |
+| `x` | `why`: explain the selected step's `not` conditions too: `not p` as an absent `p`, `not not p` as a present one |
 | `/`, `n` | find a literal, the next match |
 | `f` | `test`, `explain`: only the sources that did not pass |
 | `e` | `test`, `explain`: open every failed claim's evidence, finding it if need be |
 | `?` | the keys that apply to the view, in these words |
 | `q`, Ctrl-C; Esc | quit; Esc first closes the find box, else stops a search, else closes a `why` opened from an answer set |
 
-`f` and `e` apply to `test` and `explain`, `s` and `+` to all but `ask` and `why` of a query; neither the footer nor `?`
+`f` and `e` apply to `test` and `explain`, `s` and `+` to all but `ask` and `why` of a query, `x` to `why` of literals; neither the footer nor `?`
 lists a key that does not apply.
+
+The footer fits the terminal: its keys closer together where they would not fit, then only the most wanted, `?`, Esc and `q` last of all.
 
 The mouse selects and opens rows, and nothing else.
 
@@ -440,6 +443,7 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | What does a query come to over the answer sets? | `Session.answer(query, scenario, over=range)` | an `Answered`, the `Refutation` when there are none, or `Ended` |
 | What shows an answer `Session.answer` gave, or one binding's? | `Session.warrant(answered, values, scenario, max_depth=…)` | a `Warrant`: its witnesses, each with its derivation, and for an answer that needs every answer set, over all of them, the `Refutation` of the program kept to those that would overturn it; or `Ended` |
 | Why does an atom hold, or not, in an answer set? | `session(program).explain(literals, counterexample)` | an `Explanation` |
+| And why do the `not` conditions of a step that holds hold? | `Session.expand(explanation, handle)` | the `Explanation` again, at its counterexample and depth, the step's conditions explained too |
 | Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), the `Refutation`, `Ended`, or a `Fault` |
 | The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one |
 | Which are all the answer sets, of all or of the optima? | `Session.counterexamples(scenario, over=range)` | each `Counterexample`, and the `Truncation` that cut the search, if any; the `Refutation`; or `Ended` |
@@ -602,10 +606,10 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | Name | What it is |
 |---|---|
 | `session` | ground a program for a `Solver` into a `Session`, or a `Fault` saying why not |
-| `Session` | a `Grounded` that can explain what it finds: `counterexample`, `counterexamples`, `answer`, `warrant`, `explain`, `outrank`, `evidence` |
+| `Session` | a `Grounded` that can explain what it finds: `counterexample`, `counterexamples`, `answer`, `warrant`, `explain`, `expand`, `outrank`, `evidence` |
 | `evidenced` | a `Report` with the `evidence` of each failed finding, or a `Fault` |
 | `Evidence` | why a claim fails: an `Explanation`, a `Refutation` or an `Outranked` |
-| `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, and `complete` when no node is `Unexpanded` |
+| `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, `expanded`, the steps whose conditions are explained too, and `complete` when no node is `Unexpanded` |
 | `Explanations` | the `Explanation` or `Outranked` of `each` answer set the search read, in order, and the `Truncation` that `cut` it, if any |
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
 | `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, its `children` by handle, and the `alternatives` an atom that holds also has, each a `Support`, unexpanded |
