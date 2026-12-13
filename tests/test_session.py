@@ -1685,6 +1685,50 @@ def test_a_warrant_whose_overturning_search_is_interrupted_has_ended() -> None:
     assert opened.warrant(answered) == Ended(Truncation.INTERRUPTED)
 
 
+def test_a_warrant_whose_overturning_search_finds_an_answer_set_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = session(Program("p.\n"))
+    assert isinstance(made, Session)
+    answered = made.answer(Literal("p"))
+    assert isinstance(answered, Answered)
+    found = Consistent(None, Exhausted.EXHAUSTED)
+    monkeypatch.setattr(grounded.Grounded, "solve", lambda *_args, **_kwargs: found)
+    with pytest.raises(AssertionError, match="not overturned"):
+        made.warrant(answered)
+
+
+def test_the_empty_conjunction_is_warranted_by_a_refutation() -> None:
+    made = opened("p.")
+    answered = made.answer(All(()))
+    assert isinstance(answered, Answered)
+    warrant = made.warrant(answered)
+    assert isinstance(warrant, Warrant)
+    assert warrant.refutation == NoAssumptions()
+
+
+def test_a_warrant_under_assumptions_refutes_with_the_assumptions_it_needs() -> None:
+    made = opened("{ a }. b.")
+    assuming = frozenset({Assumption(Literal("a"))})
+    answered = made.answer(All((Literal("a"), Literal("b"))), scenario=assuming)
+    assert isinstance(answered, Answered)
+    warrant = made.warrant(answered, scenario=assuming)
+    assert isinstance(warrant, Warrant)
+    assert warrant.refutation == These(assuming)
+
+
+@pytest.mark.parametrize("clash", ["holds", "_holds"])
+def test_a_brave_none_holds_is_warranted_when_the_program_uses_the_atom_holds(
+    clash: str,
+) -> None:
+    made = opened(f"{{ {clash} }}. :- p.")
+    answered = made.answer(Literal("p"), mode=AnswerMode.BRAVE)
+    assert isinstance(answered, Answered)
+    warrant = made.warrant(answered)
+    assert isinstance(warrant, Warrant)
+    assert warrant.refutation == NoAssumptions()
+
+
 def test_a_brave_none_holds_is_warranted_by_the_refutation_of_an_answer_set_holding_it() -> None:
     opened = session(Program("{ r }.\np :- r.\n:- p.\n"))
     assert isinstance(opened, Session)
