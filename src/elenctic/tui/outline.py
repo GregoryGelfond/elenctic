@@ -11,9 +11,11 @@ from typing import cast
 
 from elenctic.branches import Line, grow
 from elenctic.determination import Range, Refutation
+from elenctic.evidence_view import same_instances
 from elenctic.explanation import (
     Blamed,
     Contradiction,
+    Correction,
     Explanation,
     Explanations,
     Outranked,
@@ -22,6 +24,8 @@ from elenctic.explanation import (
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
+    BLAMED,
+    DROPPED,
     EVIDENCE,
     EVIDENCE_HEADING,
     MARKS,
@@ -37,6 +41,8 @@ from elenctic.legend import (
     blaming,
     charges,
     conjoined,
+    corrected_above,
+    correcting,
     counterexample,
     cut_short,
     depict,
@@ -44,6 +50,7 @@ from elenctic.legend import (
     guaranteed,
     heading,
     helped,
+    instance,
     judged,
     overturned,
     paying,
@@ -232,7 +239,10 @@ def contradicted(
     """
     refuted, blame = blaming(contradiction)
     rows = [Row((), refuted), Row((), blame)]
-    return rows + _blamed_rows(contradiction.constraints, glyphs, block, own)
+    rows += _blamed_rows(contradiction.constraints, glyphs, block, own)
+    return rows + _correction_rows(
+        contradiction.correction, contradiction.constraints, glyphs, block, own
+    )
 
 
 def ruled(ruled_out: RuledOut, glyphs: Glyphs, block: int, *, own: str) -> list[Row]:
@@ -241,16 +251,44 @@ def ruled(ruled_out: RuledOut, glyphs: Glyphs, block: int, *, own: str) -> list[
     As the text view's: beneath each, the steps of why its body holds where it fires.
     """
     rows = [Row((), ruling_out(ruled_out))]
-    return rows + _blamed_rows(ruled_out.constraints, glyphs, block, own)
+    rows += _blamed_rows(ruled_out.constraints, glyphs, block, own)
+    return rows + _correction_rows(ruled_out.correction, ruled_out.constraints, glyphs, block, own)
+
+
+def _correction_rows(
+    correction: Correction | None,
+    blamed: tuple[Blamed, ...],
+    glyphs: Glyphs,
+    block: int,
+    own: str,
+) -> list[Row]:
+    """Build the rows of what to drop for an answer set, as the text view writes them.
+
+    When the correction is the same instances as those blamed, one row says so. Otherwise each
+    instance is a row; one whose body was explained where it was blamed keeps its line and points
+    there, and only the others have the steps of why their bodies hold below them.
+    """
+    above = [instance(each) for each in blamed if each.explanation is not None]
+    same = correction is not None and same_instances(correction.constraints, blamed)
+    rows = [Row((), correcting(correction, same=same))]
+    if correction is None or same:
+        return rows
+    for each in correction.constraints:
+        if instance(each) in above:
+            rule, *rest = corrected_above(each)
+            rows.append(Row((), rule, children=[Row((), phrase) for phrase in rest]))
+        else:
+            rows += _blamed_rows((each,), glyphs, block, own, DROPPED)
+    return rows
 
 
 def _blamed_rows(
-    constraints: tuple[Blamed, ...], glyphs: Glyphs, block: int, own: str
+    constraints: tuple[Blamed, ...], glyphs: Glyphs, block: int, own: str, without: str = BLAMED
 ) -> list[Row]:
     """Build a row for each blamed instance; below it, the steps of why its body holds."""
     rows: list[Row] = []
     for each in constraints:
-        rule, *rest = blamed(each)
+        rule, *rest = blamed(each, without)
         below = [Row((), phrase) for phrase in rest]
         if each.explanation is not None:
             below += steps(each.explanation, glyphs, block, own)

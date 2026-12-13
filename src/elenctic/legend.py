@@ -29,6 +29,7 @@ from elenctic.explanation import (
     Bounds,
     Chosen,
     Contradiction,
+    Correction,
     Counterexample,
     Derived,
     Disjunct,
@@ -73,6 +74,7 @@ from elenctic.query import (
 from elenctic.report import Run
 from elenctic.search import Limit
 from elenctic.spans import Severity, Span
+from elenctic.substitution import Substitution
 from elenctic.verdicts import Ended, Finding, Report, Verdict
 from elenctic.writer import bound, braces
 
@@ -855,19 +857,60 @@ def needs(bounds: Bounds) -> str:
     return f"needs {lower}..{upper}, {found}"
 
 
-FIRES: Final = "its body holds where it fires, without the constraints blamed:"
-UNWITNESSED: Final = "no answer set without the constraints blamed shows it firing"
+DROPPED: Final = "dropped"
+"""What a correction does to its instances, as blamed ones are blamed: the word for their firing."""
+CORRECTION: Final = "correction"
+OPTIMAL: Final = ": dropping these together is enough, with the fewest constraints, then instances"
+FEWER: Final = ": dropping these together is enough; the search was cut, so fewer may be enough"
+UNCORRECTED: Final = ": none found; the search was cut first"
+SAME: Final = ": dropping the constraints blamed together is enough"
+SAME_FEWER: Final = SAME + "; the search was cut, so fewer may be enough"
+ABOVE: Final = "explained above"
+"""The pointer under a corrected instance whose body was explained where it was blamed."""
 
 
-def blamed(each: Blamed) -> tuple[Phrase, ...]:
-    """Word a blamed instance: its rule and binding, its bounds, and whether it is shown firing."""
+def blamed(each: Blamed, without: str = BLAMED) -> tuple[Phrase, ...]:
+    """Word a blamed instance: its rule and binding, its bounds, and whether it is shown firing.
+
+    It fires where the instances it is `without`, blamed or dropped, are.
+    """
     bindings = str(each.substitution) if each.substitution.bindings else ""
     phrases: list[Phrase] = [written(each.rule, bindings)]
     if each.bounds is not None:
         phrases.append((Piece("  "), Piece(needs(each.bounds), Role.EMPHASIS)))
-    shown = UNWITNESSED if each.explanation is None else FIRES
+    shown = (
+        f"no answer set without the constraints {without} shows it firing"
+        if each.explanation is None
+        else f"its body holds where it fires, without the constraints {without}:"
+    )
     phrases.append((Piece("  "), Piece(shown, Role.ASIDE)))
     return tuple(phrases)
+
+
+def corrected_above(each: Blamed) -> tuple[Phrase, ...]:
+    """Word a corrected instance explained where it was blamed: its line, then a pointer there."""
+    rule, *rest = blamed(each, DROPPED)
+    return (rule, *rest[:-1], (Piece("  "), Piece(ABOVE, Role.ASIDE)))
+
+
+def instance(each: Blamed) -> tuple[Rule, Substitution]:
+    """Name an instance by its rule and binding, to tell whether it was blamed as well."""
+    return each.rule, each.substitution
+
+
+def correcting(correction: Correction | None, *, same: bool = False) -> Phrase:
+    """Word what to drop for an answer set: the fewest constraints, then instances, if proven.
+
+    When it is the `same` instances as those blamed, it says so, and lists none of them again.
+    """
+    match correction:
+        case None:
+            words = UNCORRECTED
+        case Correction(optimal=True):
+            words = SAME if same else OPTIMAL
+        case _:
+            words = SAME_FEWER if same else FEWER
+    return said((Piece(CORRECTION, Role.NOTE), Piece(words)))
 
 
 COST: Final = "cost"

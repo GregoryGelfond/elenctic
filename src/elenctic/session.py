@@ -27,6 +27,7 @@ from elenctic.determination import (
     Exhausted,
     Inconclusive,
     Inconsistent,
+    Incumbent,
     Mode,
     Optimized,
     Optimum,
@@ -39,6 +40,7 @@ from elenctic.explanation import (
     Blamed,
     Bounds,
     Contradiction,
+    Correction,
     Counterexample,
     Derived,
     Evidence,
@@ -406,7 +408,7 @@ class Session(Grounded):
                 return None
         if found is None:
             return None
-        return RuledOut(literals, found.constraints, lacking, found.minimal)
+        return RuledOut(literals, found.constraints, lacking, found.minimal, found.correction)
 
     def _relaxed(
         self, refutation: Refutation, assumed: Scenario, max_depth: int | Limit
@@ -446,7 +448,28 @@ class Session(Grounded):
             self._blamed_one(each.literal.symbol, self._switching, witness, max_depth)
             for each in sorted(kept)
         )
-        return Contradiction(refutation, blamed, minimal)
+        correction = self._correction(scenario, self._switching, max_depth)
+        return Contradiction(refutation, blamed, minimal, correction)
+
+    def _correction(
+        self, scenario: Scenario, switching: Switching, max_depth: int | Limit
+    ) -> Correction | None:
+        """Find the fewest constraints, then instances, whose dropping leaves `scenario` one."""
+        limits = replace(self.limits, max_answer_sets=1)
+        match self.optimize(scenario, limits=limits, interrupt=self.interrupt):
+            case Consistent(Optimum(_, found)):
+                answer_set, optimal = found.first, True
+            case Consistent(Incumbent(answer_set)):
+                optimal = False
+            case _:
+                return None
+        witness = Counterexample(answer_set, 1, None)
+        name = self._instances.reading.switch
+        dropped = sorted(each for each in self._atoms(answer_set) if each.match(name, 3))
+        return Correction(
+            tuple(self._blamed_one(each, switching, witness, max_depth) for each in dropped),
+            optimal,
+        )
 
     def _shrink(
         self,

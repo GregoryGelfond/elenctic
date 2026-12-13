@@ -19,6 +19,12 @@ All notable changes are recorded here. The format follows
   `@brave` claim, or of an optimal claim no answer set meets, in `explain`. Over the optima, one a
   worse answer set has stays `Outranked`; one the rules alone keep out stays explained.
   `Session.rule_out`. `why` exits 0. In the text, `--json` and the TUI.
+- A `Contradiction`, and a `RuledOut`, carry a `Correction`: the instances to drop together for an
+  answer set, from the fewest constraints, then the fewest instances, whatever the program's own
+  objective; `optimal` unless the search was cut first, `None` when it found none. Each is a
+  `Blamed`, explained where it fires. In the text, `--json` and the TUI; the text and the TUI
+  do not repeat what the blame showed: a correction of the instances blamed is one line, and
+  another instance explained as blamed keeps its line and points there.
 - `Session.expand(explanation, handle)` explains the `not` conditions of a step that holds too:
   `not p` as the absence of `p`, `not not p` as its presence, at the same counterexample and depth.
   `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` TUI, `x` on a step.

@@ -845,7 +845,8 @@
         "kind",
         "refutation",
         "constraints",
-        "minimal"
+        "minimal",
+        "correction"
       ],
       "properties": {
         "kind": {
@@ -871,6 +872,39 @@
           }
         },
         "minimal": {
+          "type": "boolean"
+        },
+        "correction": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/correction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "correction": {
+      "type": "object",
+      "required": [
+        "kind",
+        "constraints",
+        "optimal"
+      ],
+      "properties": {
+        "kind": {
+          "const": "correction"
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blamed"
+          }
+        },
+        "optimal": {
           "type": "boolean"
         }
       },
@@ -1846,7 +1880,8 @@
         "literals",
         "constraints",
         "lacking",
-        "minimal"
+        "minimal",
+        "correction"
       ],
       "properties": {
         "kind": {
@@ -1872,6 +1907,16 @@
         },
         "minimal": {
           "type": "boolean"
+        },
+        "correction": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/correction"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
