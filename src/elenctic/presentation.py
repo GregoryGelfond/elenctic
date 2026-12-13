@@ -61,6 +61,8 @@ class Style:
 
     color: Color
     glyphs: Glyphs
+    shown_only: bool = False
+    """An explanation's tree draws only the atoms its answer set shows, as `grow` hides them."""
 
     def text(self, phrase: Phrase) -> str:
         """Write a phrase for this stream: each piece made legible, then styled by its role."""

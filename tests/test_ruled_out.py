@@ -22,6 +22,8 @@ from elenctic.session import Session, evidenced, session
 from elenctic.tui import outline
 from elenctic.verdicts import Finding, Report
 
+PLAIN_STYLE = Style(Color.OFF, Glyphs.PLAIN)
+
 A, B = Literal("a"), Literal("b")
 
 
@@ -186,7 +188,7 @@ def _evidenced(text: str) -> Finding:
 
 def test_the_tui_shows_a_claim_ruled_out_with_the_constraints_and_why_they_fire() -> None:
     finding = _evidenced("{ a }.\n:- a.\n% @expect sat\n% @brave { a }\n")
-    shown = _lines(outline.evidence(finding, Glyphs.PLAIN, lambda _: None, 0))
+    shown = _lines(outline.evidence(finding, PLAIN_STYLE, lambda _: None, 0))
     assert any("ruled out: no answer set has a" in line for line in shown)
     assert any(":- a." in line for line in shown)
     assert any("chosen" in line for line in shown)
@@ -194,14 +196,14 @@ def test_the_tui_shows_a_claim_ruled_out_with_the_constraints_and_why_they_fire(
 
 def test_the_tui_shows_a_claim_contradicted_with_the_constraints_blamed() -> None:
     finding = _evidenced("p.\n:- p.\n% @expect sat\n")
-    shown = _lines(outline.evidence(finding, Glyphs.PLAIN, lambda _: None, 0))
+    shown = _lines(outline.evidence(finding, PLAIN_STYLE, lambda _: None, 0))
     assert any("blamed: these constraints" in line for line in shown)
 
 
 def test_the_tui_shows_why_an_atom_is_ruled_out_of_the_answer_set_asked_for() -> None:
     found = why(Program("{ a }.\n:- a.\n"), A, index=1)
     assert isinstance(found, RuledOut)
-    rows = outline.explaining(found, Glyphs.PLAIN, lambda _: None, own="t.lp", over=Range.ALL)
+    rows = outline.explaining(found, PLAIN_STYLE, lambda _: None, own="t.lp", over=Range.ALL)
     assert "ruled out: no answer set has a" in _lines(rows)[0]
     drawn = [row.about for row in _flat(rows) if isinstance(row.about, outline.Drawn)]
     assert drawn
@@ -210,7 +212,7 @@ def test_the_tui_shows_why_an_atom_is_ruled_out_of_the_answer_set_asked_for() ->
 
 def test_the_tui_shows_a_warrant_ending_with_what_rules_its_query_out() -> None:
     found = warranted("{ a }.\n:- a.\n", A)
-    rows = outline.ask(Question("t.lp"), All((A,)), found, Glyphs.PLAIN, lambda _: None)
+    rows = outline.ask(Question("t.lp"), All((A,)), found, PLAIN_STYLE, lambda _: None)
     assert any("ruled out: no answer set has a" in line for line in _lines(rows))
 
 

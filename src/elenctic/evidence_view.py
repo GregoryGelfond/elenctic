@@ -188,7 +188,8 @@ def explanation_lines(
 
 def _tree(pen: _Pen, explanation: Explanation, *, spans: bool, own: str) -> list[str]:
     """Draw an explanation's tree from its roots."""
-    return _Tree(pen, spans, own, []).draw(grow(explanation))
+    roots = grow(explanation, shown_only=pen.style.shown_only)
+    return _Tree(pen, spans, own, []).draw(roots)
 
 
 def outranked_lines(  # noqa: PLR0913

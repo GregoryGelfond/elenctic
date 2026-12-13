@@ -15,10 +15,13 @@ from elenctic.human import source_lines
 from elenctic.inquiry import Index, WhyExit, why
 from elenctic.legend import SHOWN_ATOMS
 from elenctic.literals import Literal
-from elenctic.paint import plain
+from elenctic.paint import Color, plain
+from elenctic.presentation import Style
 from elenctic.program import Fault, Program
 from elenctic.search import Limits
 from elenctic.tui import outline
+
+PLAIN_STYLE = Style(Color.OFF, Glyphs.PLAIN)
 
 SHOWN: Final = "a. b :- a. { c }. d :- c.\n#show b/0. #show d/0.\n"
 """Two answer sets, `{ b }` and `{ b, d }` as shown; `a` and `c` are hidden."""
@@ -191,7 +194,7 @@ def test_every_view_shows_the_same_answer_sets_and_roots(
     assert [one["roots"] for one in each] == [["1/b"], ["2/b", "2/d"]]
     found = _each(SHOWN)
     rows = outline.why(
-        "the atoms it shows", found, Glyphs.PLAIN, source_lines(None), own="t.lp", over=Range.ALL
+        "the atoms it shows", found, PLAIN_STYLE, source_lines(None), own="t.lp", over=Range.ALL
     )
     phrases = [plain(row.phrase) for row in rows[0].children]
     assert [each for each in phrases if each.startswith("answer set")] == expected
@@ -200,7 +203,7 @@ def test_every_view_shows_the_same_answer_sets_and_roots(
 def test_the_interactive_view_says_what_cut_the_search_after_what_it_read() -> None:
     found = _each(SHOWN, limits=Limits(max_answer_sets=1))
     rows = outline.why(
-        SHOWN_ATOMS, found, Glyphs.PLAIN, source_lines(None), own="t.lp", over=Range.ALL
+        SHOWN_ATOMS, found, PLAIN_STYLE, source_lines(None), own="t.lp", over=Range.ALL
     )
     phrases = [plain(row.phrase) for row in rows[0].children]
     assert phrases[0] == "answer set 1: { b }"

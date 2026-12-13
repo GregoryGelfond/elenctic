@@ -21,7 +21,6 @@ from elenctic.explanation import (
     Outranked,
     RuledOut,
 )
-from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
     BLAMED,
@@ -69,6 +68,7 @@ from elenctic.legend import (
 from elenctic.literals import Literal
 from elenctic.paint import Phrase, Piece, Role
 from elenctic.patterns import Pattern
+from elenctic.presentation import Style
 from elenctic.program import Fault
 from elenctic.query import All, Answer, Answered, Answers, Taken, Warrant
 from elenctic.report import Entry, Internal
@@ -150,28 +150,28 @@ class Row:
     ansi: str | None = None
 
 
-def _glyph(kind: Mark, glyphs: Glyphs) -> Phrase:
-    shown = EVIDENCE[kind].shown(glyphs)
+def _glyph(kind: Mark, style: Style) -> Phrase:
+    shown = EVIDENCE[kind].shown(style.glyphs)
     return (Piece(f"{shown} "),) if shown else ()
 
 
-def _answer_set(phrase: Phrase, glyphs: Glyphs) -> tuple[Phrase, Phrase]:
+def _answer_set(phrase: Phrase, style: Style) -> tuple[Phrase, Phrase]:
     """Split a line naming an answer set into its lead, the margin and the glyph, and its phrase."""
-    return (Piece("=", Role.MARGIN), Piece(" "), *_glyph(Mark.COUNTEREXAMPLE, glyphs)), phrase
+    return (Piece("=", Role.MARGIN), Piece(" "), *_glyph(Mark.COUNTEREXAMPLE, style)), phrase
 
 
-def steps(explanation: Explanation, glyphs: Glyphs, block: int, own: str) -> list[Row]:
+def steps(explanation: Explanation, style: Style, block: int, own: str) -> list[Row]:
     """Build the rows of an explanation's tree, as the text view draws it, each root first.
 
     Each row is a line of the tree, which `grow` decides; a chained branch follows
     its step at its indent, as a row beside it.
     """
     top: list[Row] = []
-    pending = [(branch, top) for branch in reversed(grow(explanation))]
+    pending = [(branch, top) for branch in reversed(grow(explanation, shown_only=style.shown_only))]
     while pending:
         branch, into = pending.pop()
         kind, head, said = depict(branch.line, own)
-        row = Row(_glyph(kind, glyphs), head, said, about=Drawn(branch.line, block))
+        row = Row(_glyph(kind, style), head, said, about=Drawn(branch.line, block))
         into.append(row)
         beneath = into if branch.chained else row.children
         pending.extend((each, beneath) for each in reversed(branch.branches))
@@ -179,17 +179,17 @@ def steps(explanation: Explanation, glyphs: Glyphs, block: int, own: str) -> lis
 
 
 def explained(
-    explanation: Explanation, glyphs: Glyphs, block: int, *, own: str, over: Range | None
+    explanation: Explanation, style: Style, block: int, *, own: str, over: Range | None
 ) -> list[Row]:
     """Build the rows of an explanation: the answer set explained, its tree and its notes.
 
     As the text view's: the answer set is one asked for `over` a range, else a counterexample.
     """
     found = counterexample(explanation.counterexample, over)
-    rows = [Row(*_answer_set(found, glyphs))]
+    rows = [Row(*_answer_set(found, style))]
     if not explanation.roots:
         rows.append(Row((), (Piece(rootless(over), Role.ASIDE),)))
-    rows += steps(explanation, glyphs, block, own)
+    rows += steps(explanation, style, block, own)
     return rows + [Row((), note) for note in guaranteed(explanation)]
 
 
@@ -206,7 +206,7 @@ def _payments(ranked: Paying, lines_of: Lines) -> list[Row]:
 
 def outranking(  # noqa: PLR0913
     outranked: Outranked,
-    glyphs: Glyphs,
+    style: Style,
     lines_of: Lines,
     block: int,
     *,
@@ -217,48 +217,46 @@ def outranking(  # noqa: PLR0913
 
     As the text view's: the optimum is one asked for `over` a range, else a counterexample.
     """
-    rows = ranking_rows(outranked, glyphs, lines_of)
-    return rows + explained(outranked.explanation, glyphs, block, own=own, over=over)
+    rows = ranking_rows(outranked, style, lines_of)
+    return rows + explained(outranked.explanation, style, block, own=own, over=over)
 
 
-def ranking_rows(outranked: Outranked, glyphs: Glyphs, lines_of: Lines) -> list[Row]:
+def ranking_rows(outranked: Outranked, style: Style, lines_of: Lines) -> list[Row]:
     """Build the rows of how the objective ranks the literals below the optimum, and its weights."""
     ranked = Paying(charges(outranked))
-    mark = _glyph(Mark.OUTRANKED, glyphs)
+    mark = _glyph(Mark.OUTRANKED, style)
     rows = [Row(mark, (Piece(OUTRANKED, Role.EMPHASIS),), about=ranked)]
     rows += [Row((), phrase, about=ranked) for phrase in ranking(outranked)]
     return rows + _payments(ranked, lines_of)
 
 
-def contradicted(
-    contradiction: Contradiction, glyphs: Glyphs, block: int, *, own: str
-) -> list[Row]:
+def contradicted(contradiction: Contradiction, style: Style, block: int, *, own: str) -> list[Row]:
     """Build the rows of why there is no answer set, and of each constraint instance to blame.
 
     As the text view's: beneath each, the steps of why its body holds where it fires.
     """
     refuted, blame = blaming(contradiction)
     rows = [Row((), refuted), Row((), blame)]
-    rows += _blamed_rows(contradiction.constraints, glyphs, block, own)
+    rows += _blamed_rows(contradiction.constraints, style, block, own)
     return rows + _correction_rows(
-        contradiction.correction, contradiction.constraints, glyphs, block, own
+        contradiction.correction, contradiction.constraints, style, block, own
     )
 
 
-def ruled(ruled_out: RuledOut, glyphs: Glyphs, block: int, *, own: str) -> list[Row]:
+def ruled(ruled_out: RuledOut, style: Style, block: int, *, own: str) -> list[Row]:
     """Build the rows of what no answer set has, and of each constraint instance that rules it out.
 
     As the text view's: beneath each, the steps of why its body holds where it fires.
     """
     rows = [Row((), ruling_out(ruled_out))]
-    rows += _blamed_rows(ruled_out.constraints, glyphs, block, own)
-    return rows + _correction_rows(ruled_out.correction, ruled_out.constraints, glyphs, block, own)
+    rows += _blamed_rows(ruled_out.constraints, style, block, own)
+    return rows + _correction_rows(ruled_out.correction, ruled_out.constraints, style, block, own)
 
 
 def _correction_rows(
     correction: Correction | None,
     blamed: tuple[Blamed, ...],
-    glyphs: Glyphs,
+    style: Style,
     block: int,
     own: str,
 ) -> list[Row]:
@@ -278,12 +276,12 @@ def _correction_rows(
             rule, *rest = corrected_above(each)
             rows.append(Row((), rule, children=[Row((), phrase) for phrase in rest]))
         else:
-            rows += _blamed_rows((each,), glyphs, block, own, DROPPED)
+            rows += _blamed_rows((each,), style, block, own, DROPPED)
     return rows
 
 
 def _blamed_rows(
-    constraints: tuple[Blamed, ...], glyphs: Glyphs, block: int, own: str, without: str = BLAMED
+    constraints: tuple[Blamed, ...], style: Style, block: int, own: str, without: str = BLAMED
 ) -> list[Row]:
     """Build a row for each blamed instance; below it, the steps of why its body holds."""
     rows: list[Row] = []
@@ -291,12 +289,12 @@ def _blamed_rows(
         rule, *rest = blamed(each, without)
         below = [Row((), phrase) for phrase in rest]
         if each.explanation is not None:
-            below += steps(each.explanation, glyphs, block, own)
+            below += steps(each.explanation, style, block, own)
         rows.append(Row((), rule, children=below))
     return rows
 
 
-def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> list[Row]:
+def evidence(finding: Finding, style: Style, lines_of: Lines, block: int) -> list[Row]:
     """Build the rows of a failed claim's evidence, under a heading naming it; none without any."""
     if finding.evidence is None:
         return []
@@ -304,28 +302,28 @@ def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> l
     own = finding.claim.span.source
     match finding.evidence:
         case Explanation() as explanation:
-            rows += explained(explanation, glyphs, block, own=own, over=None)
+            rows += explained(explanation, style, block, own=own, over=None)
         case Outranked() as outranked:
-            rows += outranking(outranked, glyphs, lines_of, block, own=own, over=None)
+            rows += outranking(outranked, style, lines_of, block, own=own, over=None)
         case Contradiction() as contradiction:
-            rows += contradicted(contradiction, glyphs, block, own=own)
+            rows += contradicted(contradiction, style, block, own=own)
         case RuledOut() as ruled_out:
-            rows += ruled(ruled_out, glyphs, block, own=own)
+            rows += ruled(ruled_out, style, block, own=own)
         case found:
             rows.append(Row((), unfound(found)))
     return rows
 
 
-def finding(found: Finding, glyphs: Glyphs, lines_of: Lines, block: int, *, opened: bool) -> Row:
+def finding(found: Finding, style: Style, lines_of: Lines, block: int, *, opened: bool) -> Row:
     """Build a claim's row: its mark and what was found; beneath it, its evidence.
 
     A failed claim with no evidence yet has it found when it is opened, at the start if `opened`.
     """
     verdict = found.verdict
-    lead = (Piece(MARKS[verdict].shown(glyphs), VERDICT_ROLES[verdict]), Piece(" "))
+    lead = (Piece(MARKS[verdict].shown(style.glyphs), VERDICT_ROLES[verdict]), Piece(" "))
     if verdict is not Verdict.FAIL:
         return Row(lead, judged(found))
-    below = evidence(found, glyphs, lines_of, block)
+    below = evidence(found, style, lines_of, block)
     return Row(lead, judged(found), children=below, opened=opened, about=Block(block))
 
 
@@ -340,7 +338,7 @@ type Diagnosed = Callable[[Fault | Internal, str | None, str], str]
 
 def entry(  # noqa: PLR0913
     found: Entry,
-    glyphs: Glyphs,
+    style: Style,
     lines_of: Lines,
     diagnosed: Diagnosed,
     blocks: Callable[[Finding], int],
@@ -357,7 +355,7 @@ def entry(  # noqa: PLR0913
         case Report() as report:
             failed = report.verdict is not Verdict.PASS
             claims = [
-                finding(each, glyphs, lines_of, blocks(each), opened=opened)
+                finding(each, style, lines_of, blocks(each), opened=opened)
                 for each in report.findings
                 if every or each.verdict is not Verdict.PASS
             ]
@@ -382,7 +380,7 @@ def entry(  # noqa: PLR0913
 
 def explaining(
     result: Explanation | Outranked | RuledOut | Explanations | Contradiction | Refutation | Ended,
-    glyphs: Glyphs,
+    style: Style,
     lines_of: Lines,
     *,
     own: str,
@@ -391,20 +389,20 @@ def explaining(
     """Build the rows of what `why` found, the block numbered 0: why it holds or not, or none."""
     match result:
         case Explanation():
-            return explained(result, glyphs, 0, own=own, over=over)
+            return explained(result, style, 0, own=own, over=over)
         case Outranked():
-            return outranking(result, glyphs, lines_of, 0, own=own, over=over)
+            return outranking(result, style, lines_of, 0, own=own, over=over)
         case Explanations():
             rows = [
                 row
                 for each in result.each
-                for row in explaining(each, glyphs, lines_of, own=own, over=over)
+                for row in explaining(each, style, lines_of, own=own, over=over)
             ]
             return rows + ([] if result.cut is None else [Row((), unfound(Ended(result.cut)))])
         case Contradiction():
-            return contradicted(result, glyphs, 0, own=own)
+            return contradicted(result, style, 0, own=own)
         case RuledOut():
-            return ruled(result, glyphs, 0, own=own)
+            return ruled(result, style, 0, own=own)
         case _:
             return [Row((), unfound(result))]
 
@@ -412,14 +410,14 @@ def explaining(
 def why(  # noqa: PLR0913
     asked: str,
     result: Explanation | Outranked | RuledOut | Explanations | Contradiction | Refutation | Ended,
-    glyphs: Glyphs,
+    style: Style,
     lines_of: Lines,
     *,
     own: str,
     over: Range,
 ) -> list[Row]:
     """Build the rows of what `why` found, beneath its heading: the atom `asked`, as written."""
-    below = explaining(result, glyphs, lines_of, own=own, over=over)
+    below = explaining(result, style, lines_of, own=own, over=over)
     return [Row((), heading(Role.NOTE, WHY, asked), children=below, about=Block(0))]
 
 
@@ -427,7 +425,7 @@ def ask(  # noqa: PLR0913
     question: Question,
     query: All | Pattern,
     result: Answering | Warrant,
-    glyphs: Glyphs,
+    style: Style,
     lines_of: Lines,
     *,
     unknown: bool = False,
@@ -441,7 +439,7 @@ def ask(  # noqa: PLR0913
     if isinstance(result, Warrant):
         instance = conjoined(result.query)
         top = Row((), heading(Role.NOTE, WHY, queried(instance)))
-        top.children = _warranting(question.source, instance, result, glyphs, lines_of)
+        top.children = _warranting(question.source, instance, result, style, lines_of)
         return [top]
     top = Row((), heading(Role.NOTE, ASK, queried(query)))
     if not isinstance(result, Answered):
@@ -450,17 +448,17 @@ def ask(  # noqa: PLR0913
         found = streamed(result, result.answer, unknown=unknown)
         top.children = [Row((), each) for each in found]
     else:
-        top.children = _answering(question, cast("All", query), result, result.answer, glyphs)
+        top.children = _answering(question, cast("All", query), result, result.answer, style)
     return [top]
 
 
 def _answering(
-    question: Question, query: All, result: Answered, answer: Answer, glyphs: Glyphs
+    question: Question, query: All, result: Answered, answer: Answer, style: Style
 ) -> list[Row]:
     """Build the rows of a ground query's answer and the answer sets that show it, as the text."""
     shown = result.taken
-    rows = [Row((), said(answering(answer))), *_named(query, result, shown, glyphs)]
-    rows += [Row(*_answer_set(unreached(past, query), glyphs)) for past in result.unreached]
+    rows = [Row((), said(answering(answer))), *_named(query, result, shown, style)]
+    rows += [Row(*_answer_set(unreached(past, query), style)) for past in result.unreached]
     rows += [Row((), each) for each in cut_short(result)]
     alone = alone_of(query)
     if alone is not None and shown:
@@ -469,32 +467,32 @@ def _answering(
 
 
 def _warranting(
-    source: str, query: All, warrant: Warrant, glyphs: Glyphs, lines_of: Lines
+    source: str, query: All, warrant: Warrant, style: Style, lines_of: Lines
 ) -> list[Row]:
     """Build the rows of a warrant, as the text: each witness holds its derivation."""
     rows = [Row((), said(answering(warrant.answer)))]
-    named = _named(query, warrant, warrant.taken(), glyphs)
+    named = _named(query, warrant, warrant.taken(), style)
     for block, (row, derivation) in enumerate(zip(named, warrant.derivations, strict=True)):
-        row.children = steps(derivation, glyphs, block, source)
+        row.children = steps(derivation, style, block, source)
         rows.append(row)
-    rows += [Row(*_answer_set(unreached(past, query), glyphs)) for past in warrant.unreached]
+    rows += [Row(*_answer_set(unreached(past, query), style)) for past in warrant.unreached]
     kept = overturned(warrant)
     rows += [] if kept is None else [Row((), kept)]
     if warrant.outranked is not None:
-        rows += ranking_rows(warrant.outranked, glyphs, lines_of)
+        rows += ranking_rows(warrant.outranked, style, lines_of)
     if warrant.ruled_out is not None:
-        rows += ruled(warrant.ruled_out, glyphs, len(warrant.derivations), own=source)
+        rows += ruled(warrant.ruled_out, style, len(warrant.derivations), own=source)
     return rows + [Row((), note) for note in warranted(warrant, query)]
 
 
 def _named(
-    query: All, result: Answered | Warrant, shown: Sequence[Taken], glyphs: Glyphs
+    query: All, result: Answered | Warrant, shown: Sequence[Taken], style: Style
 ) -> list[Row]:
     """Build a row for each answer set an answer names; `why` explains one of a lone literal's."""
     alone = alone_of(query)
     rows: list[Row] = []
     for each in shown:
         about = None if alone is None else Asking(alone, each.index)
-        lead, phrase = _answer_set(taken(each, query, result), glyphs)
+        lead, phrase = _answer_set(taken(each, query, result), style)
         rows.append(Row(lead, phrase, about=about))
     return rows

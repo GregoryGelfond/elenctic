@@ -328,6 +328,12 @@ def _depth(command: argparse.ArgumentParser) -> None:
         action="store_true",
         help="show each rule as written, its place and its substitution, beneath its instance",
     )
+    command.add_argument(
+        "--shown-only",
+        action="store_true",
+        help="in the text view, draw only the atoms `#show` selects, those beneath a hidden atom "
+        "in its place; atoms that do not hold are drawn",
+    )
 
 
 def _asking(command: argparse.ArgumentParser, written: str) -> None:
@@ -787,13 +793,15 @@ def _presentation(arguments: argparse.Namespace, environment: Environment) -> Pr
     `Stream.of` asks each stream. It governs elenctic's own report and diagnostics; the
     parser's help and usage are its own.
     """
-    return resolve(
+    resolved = resolve(
         When(arguments.color),
         When(arguments.icons),
         environment,
         stdout=Stream.of(sys.stdout),
         stderr=Stream.of(sys.stderr),
     )
+    shown_only = getattr(arguments, "shown_only", False)
+    return replace(resolved, stdout=replace(resolved.stdout, shown_only=shown_only))
 
 
 @cache
@@ -1591,11 +1599,18 @@ def _refusal(arguments: argparse.Namespace, named: str, *, terminal: bool) -> Fa
     if named == View.MERMAID and arguments.command in {"test", "ask"}:
         message = f"`--format mermaid` draws explanations, and `{arguments.command}` gives none"
         return Fault(Locus.REQUEST, (failure(None, message, help=(_DRAWN,)),))
+    if named == View.MERMAID and arguments.shown_only:
+        message = "`--shown-only` has no effect with `--format mermaid`, which draws every atom"
+        return Fault(Locus.REQUEST, (failure(None, message, help=(_SHOWN,)),))
     return _tui_refusal(terminal=terminal) if named == View.TUI else None
 
 
 _DRAWN: Final = "use `explain` or `why`, or write `--format text`"
 """The help of a refusal to draw what is no explanation."""
+
+
+_SHOWN: Final = "drop `--shown-only`, or write `--format text` or `--format tui`"
+"""The help of a refusal to draw only the shown atoms in a chart."""
 
 
 def _conflicting(arguments: argparse.Namespace) -> Diagnostic | None:

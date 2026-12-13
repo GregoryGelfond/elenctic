@@ -7,7 +7,7 @@ thread, one at a time, so the keys answer while it runs and `esc` cancels it.
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from threading import Event
 from typing import ClassVar, Final, override
@@ -96,6 +96,9 @@ class View:
     """The rows can hold steps, which the pane shows and `+` takes deeper."""
     expands: bool = False
     """A step of an atom that holds can have its conditions explained, by `x`."""
+    again: Callable[[Style], View] | None = None
+    """Makes this view again in another style, from what it was made of: `o` shows only the atoms
+    `#show` selects, or all, by it; `None` where the view draws no explanation."""
 
 
 def _citing(row: Row | None) -> tuple[Row, tuple[Rule, str]] | None:
@@ -260,6 +263,30 @@ class Outline(Tree[Row]):
 
     def shown(self) -> Iterator[Node]:
         return walk(self.root)
+
+    def restyle(self, view: View, style: Style) -> None:
+        """Show `view`, this one made again in another `style`, in its place.
+
+        A block this one had found deeper, or with conditions explained, is found so again.
+        """
+        self.viewer.cancel()
+        deeper = [
+            (block, depth, self.opened.get(block, frozenset()))
+            for block, depth in self.depths.items()
+            if depth != self.view.max_depth or block in self.opened
+        ]
+        self.view, self.style = view, style
+        self.depths, self.opened = {}, {}
+        self.clear()
+        self.show(view.rows)
+        holders = {
+            n.data.about.block: _Held(n, n.data, n.data.about.block)
+            for n in self.shown()
+            if n.data is not None and isinstance(n.data.about, Block)
+        }
+        for block, depth, opened in deeper:
+            self._find_again(holders[block], depth, opened)
+        self.cursor_line = 0
 
     @override
     def render_label(self, node: Node, base_style: Look, style: Look) -> Text:
@@ -567,6 +594,7 @@ class Viewing(Screen[None]):
         Binding("s", "spans", KEYS["spans"], key_display=PRESSED["spans"]),
         Binding("plus", "deeper", KEYS["deeper"], key_display=PRESSED["deeper"]),
         Binding("x", "expand", KEYS["expand"], key_display=PRESSED["expand"]),
+        Binding("o", "shown", KEYS["shown"], key_display=PRESSED["shown"]),
         Binding("slash", "find", KEYS["find"], key_display=PRESSED["find"]),
         Binding("n", "next", KEYS["next"], key_display=PRESSED["next"]),
         Binding("f", "failures", KEYS["failures"], key_display=PRESSED["failures"]),
@@ -713,6 +741,8 @@ class Viewing(Screen[None]):
             return self.view.claims
         if action == "expand":
             return self.view.expands
+        if action == "shown":
+            return self.view.again is not None
         return self.view.steps or action not in {"spans", "deeper"}
 
     @override
@@ -725,6 +755,18 @@ class Viewing(Screen[None]):
         pane = self.query_one("#pane", Vertical)
         self.pane_asked = not pane.display
         self._place_pane(self.size.width)
+
+    def action_shown(self) -> None:
+        """Draw only the atoms the answer set shows, or all again: the view made again."""
+        again = self.view.again
+        if again is None:
+            return
+        style = replace(self.style, shown_only=not self.style.shown_only)
+        view = again(style)
+        self.view, self.style, self.failures_only = view, style, False
+        self.outline.restyle(view, style)
+        self.call_after_refresh(self._load_opened)
+        self.titled()
 
     def action_deeper(self) -> None:
         if not self.outline.deeper():

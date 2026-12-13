@@ -220,6 +220,7 @@ def test_the_json_view_lists_each_alternative_as_a_reason() -> None:
     assert node["minimality"] == "shortest"
 
 
+PLAIN_STYLE = Style(Color.OFF, Glyphs.PLAIN)
 ALTERNATIVES: Final = (
     "a. b :- a.\np :- b.\np :- a.",
     "q(1..3).\nr.\nr :- q(X).",
@@ -238,14 +239,14 @@ def test_every_row_of_an_explanation_with_alternatives_is_the_text_views_line(
     explanation = _explained(text, roots)
     style = Style(Color.OFF, glyphs)
     lines = explanation_lines(explanation, style, spans=False, own="t.lp")
-    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    rows = outline.explained(explanation, style, 0, own="t.lp", over=None)
     assert follows_the_text_view(rows, style, "\n".join(lines))
     painted_rows = [painted(row, style) for row in flat(rows)]
     assert any("also: " in row for row in painted_rows)
 
 
 def _kinds(text: str, roots: list[Literal]) -> list[str]:
-    rows = outline.steps(_explained(text, roots), Glyphs.PLAIN, 0, "t.lp")
+    rows = outline.steps(_explained(text, roots), PLAIN_STYLE, 0, "t.lp")
     return [type(row.about.line).__name__ for row in flat(rows) if isinstance(row.about, Drawn)]
 
 
@@ -297,19 +298,19 @@ def test_each_kind_of_alternative_has_the_mark_of_its_support_and_a_count_its_ow
 
 def test_every_row_of_a_tree_belongs_to_the_block_it_was_built_for() -> None:
     found = _explained("q(1..7).\nr :- q(X).", [Literal("r")])
-    rows = outline.steps(found, Glyphs.PLAIN, 3, "t.lp")
+    rows = outline.steps(found, PLAIN_STYLE, 3, "t.lp")
     assert {row.about.block for row in flat(rows) if isinstance(row.about, Drawn)} == {3}
 
 
 def test_the_view_names_the_step_of_a_row_that_shows_one_again_and_of_no_other() -> None:
     found = _explained("a. b :- a. d :- b. c :- b, d.", [Literal("c")])
-    lines = list(flat(outline.steps(found, Glyphs.PLAIN, 0, "t.lp")))
+    lines = list(flat(outline.steps(found, PLAIN_STYLE, 0, "t.lp")))
     named = [handle_of(row) for row in lines if isinstance(row.about, Drawn)]
     assert named == ["1/c", "1/b", "1/a", "1/d", "1/b"]
     alone = _explained("q(1..7).\nr :- q(X).", [Literal("r")])
     kinds = [
         (type(row.about.line), handle_of(row))
-        for row in flat(outline.steps(alone, Glyphs.PLAIN, 0, "t.lp"))
+        for row in flat(outline.steps(alone, PLAIN_STYLE, 0, "t.lp"))
         if isinstance(row.about, Drawn)
     ]
     assert [handle for kind, handle in kinds if kind in (Also, More)] == [None] * (

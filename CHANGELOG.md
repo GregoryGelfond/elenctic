@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `explain` and `why` take `--shown-only`: the text and interactive views draw only the atoms the
+  answer set shows, those beneath a hidden atom in its place, blame and correction witnesses alike;
+  atoms that do not hold are drawn. `o` toggles it in the interactive view. A view only: the
+  explanation and `--json` are unchanged; `--format mermaid` refuses it.
 - `why` and `explain` blame the integrity constraints and choice bounds that leave a program, or a
   scenario, no answer set: a `Contradiction` in place of the `Refutation`, naming each ground
   instance (`Blamed`) of a subset-minimal set, shrunk within the search limits. A choice instance
