@@ -504,6 +504,7 @@ KEYS: Final[Mapping[str, str]] = {
     "spans": "spans",
     "deeper": "deeper",
     "expand": "conditions",
+    "shown": "shown only",
     "find": "find",
     "next": "next",
     "failures": "failures only",
@@ -527,6 +528,7 @@ FOOTER_PRIORITY: Final = (
     "go",
     "open",
     "close",
+    "shown",
 )
 """The keys of the interactive view's footer, the one that matters most first: those a narrow
 terminal keeps."""
@@ -539,6 +541,7 @@ PRESSED: Final[Mapping[str, str]] = {
     "spans": "s",
     "deeper": "+",
     "expand": "x",
+    "shown": "o",
     "find": "/",
     "next": "n",
     "failures": "f",

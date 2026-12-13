@@ -64,7 +64,6 @@ def run_view(  # noqa: PLR0913
     A claim's evidence is found when it is opened, and `opened` opens each failed claim at the
     start; `every` lists the claims that passed too.
     """
-    glyphs = style.glyphs
     claims: dict[int, tuple[Entry, Finding]] = {}
     numbers = count()
 
@@ -78,7 +77,7 @@ def run_view(  # noqa: PLR0913
 
     rows = [
         outline.entry(
-            entry, glyphs, lines_of, diagnosed, numbered(entry), every=every, opened=opened
+            entry, style, lines_of, diagnosed, numbered(entry), every=every, opened=opened
         )
         for entry in run.entries
     ]
@@ -87,10 +86,33 @@ def run_view(  # noqa: PLR0913
         entry, finding = claims[block]
         result = evidence(entry, finding, depth)
         if isinstance(result, Finding):
-            return outline.evidence(result, glyphs, lines_of, block)
+            return outline.evidence(result, style, lines_of, block)
         return _refused(diagnosed, result, entry.text, entry.source)
 
-    return View(titled(command, subject), tally(run), rows, lines_of, max_depth, found, claims=True)
+    def again(made: Style) -> View:
+        return run_view(
+            run,
+            made,
+            command=command,
+            subject=subject,
+            lines_of=lines_of,
+            diagnosed=diagnosed,
+            evidence=evidence,
+            max_depth=max_depth,
+            every=every,
+            opened=opened,
+        )
+
+    return View(
+        titled(command, subject),
+        tally(run),
+        rows,
+        lines_of,
+        max_depth,
+        found,
+        claims=True,
+        again=again if command == "explain" else None,
+    )
 
 
 def why_view(  # noqa: PLR0913
@@ -107,16 +129,32 @@ def why_view(  # noqa: PLR0913
     text: str | None,
 ) -> View:
     """Make the view of what `why` found, headed by what was `asked`; deeper explains it again."""
-    glyphs = style.glyphs
 
     def found(_block: int, depth: Depth, expanded: frozenset[Handle]) -> list[Row]:
         again = explained(depth, expanded)
         if isinstance(again, Fault | Internal):
             return _refused(diagnosed, again, text, source)
-        return outline.explaining(again, glyphs, lines_of, own=source, over=over)
+        return outline.explaining(again, style, lines_of, own=source, over=over)
 
-    rows = outline.why(asked, result, glyphs, lines_of, own=source, over=over)
-    return View(titled(WHY, source), (), rows, lines_of, max_depth, found, expands=True)
+    rows = outline.why(asked, result, style, lines_of, own=source, over=over)
+
+    def remade(made: Style) -> View:
+        return why_view(
+            source,
+            asked,
+            result,
+            made,
+            over=over,
+            lines_of=lines_of,
+            diagnosed=diagnosed,
+            explained=explained,
+            max_depth=max_depth,
+            text=text,
+        )
+
+    return View(
+        titled(WHY, source), (), rows, lines_of, max_depth, found, expands=True, again=remade
+    )
 
 
 def ask_view(  # noqa: PLR0913
@@ -159,8 +197,24 @@ def ask_view(  # noqa: PLR0913
             text=text,
         )
 
-    rows = outline.ask(question, query, result, style.glyphs, lines_of, unknown=unknown)
+    rows = outline.ask(question, query, result, style, lines_of, unknown=unknown)
     command = WHY if isinstance(result, Warrant) else ASK
+
+    def again(made: Style) -> View:
+        return ask_view(
+            question,
+            query,
+            result,
+            made,
+            over=over,
+            lines_of=lines_of,
+            diagnosed=diagnosed,
+            why_of=why_of,
+            max_depth=max_depth,
+            text=text,
+            unknown=unknown,
+        )
+
     return View(
         titled(command, source),
         (),
@@ -170,6 +224,7 @@ def ask_view(  # noqa: PLR0913
         lambda _b, _d, _e: [],
         why,
         steps=False,
+        again=again if isinstance(result, Warrant) else None,
     )
 
 

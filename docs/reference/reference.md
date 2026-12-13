@@ -89,6 +89,7 @@ unless `--format` says otherwise.
 |---|---|
 | `--max-depth N\|all` | how many absent atoms deep an explanation goes (a positive integer), or `all` for no limit (default: 3) |
 | `--spans` | beneath each rule instance, the rule as written, its place, and its substitution |
+| `--shown-only` | in the text and interactive views, draw only the atoms the answer set shows (`#show`): an atom that holds and is not shown is hidden, unless it is a root, and the steps beneath it are drawn in its place; a hidden branch with nothing shown beneath it is left out, and an atom that does not hold is drawn. `--format json` is unchanged; `--format mermaid` refuses it |
 
 `elenctic ask PATH QUERY` answers a query, written as `@query` writes it (`{ a, not -b }`, or with
 variables, `{ p(X), not q(X) }`; braces and a final full stop optional), over every answer set of
@@ -107,7 +108,7 @@ and needs no other tag; theory atoms under clingo, and a clingcon theory objecti
 | `--over all\|optimal` | all the answer sets (default), or only the optimal ones; refused (`FAULT`, 2) for a program with no objective, as an optimal claim is |
 | `--answer-set K\|all` | `why`: explain `QUERY` in the K-th answer set, counted from 1 among those `--over` reads, or in each with `all`, rather than warrant its answer; given no `QUERY`, the atoms the answer set shows |
 | `--assuming L,…` | `why`: literals assumed, `p` or `not p`, as `assuming { … }` writes them |
-| `--max-depth N\|all`, `--spans` | `why`: as for `explain`, for each tree it draws |
+| `--max-depth N\|all`, `--spans`, `--shown-only` | `why`: as for `explain`, for each tree it draws |
 | `--mode default\|cautious\|brave` | `ask`, and `why` without `--answer-set`: how the query is answered ([Semantics](../explanation/semantics.md)); default, the Gelfond–Kahl three-valued semantics |
 | `--binding 'X = V, …'` | `why`: the binding of a query with variables whose answer is warranted, as `ask` writes it (`X = a, Y = 1`); a query with variables is warranted one binding at a time |
 | `--unknown` | `ask`: write the bindings whose answer is `unknown` too, not only their count; refused for a query without variables, and with `--mode cautious` or `brave`, which answer none `unknown` |
@@ -297,6 +298,7 @@ terminal's grey.
 | `s` | show or hide the pane: the rule the selected row cites, or the first cited below it |
 | `+` | explain the selected step's block one step deeper |
 | `x` | `why`: explain the selected step's `not` conditions too: `not p` as an absent `p`, `not not p` as a present one |
+| `o` | `explain`, `why`: draw only the atoms the answer set shows, or all again, as `--shown-only` does; what `+` and `x` found is found again, the rows opened are those a view opens at the start |
 | `/`, `n` | find a literal, the next match |
 | `f` | `test`, `explain`: only the sources that did not pass |
 | `e` | `test`, `explain`: open every failed claim's evidence, finding it if need be |

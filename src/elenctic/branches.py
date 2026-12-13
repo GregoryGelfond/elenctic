@@ -4,10 +4,11 @@ Every view draws this tree and none grows its own: what a step shows, what is sh
 other supports an atom has, and the supports left out are decided here, once.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final
 
-from elenctic.explanation import Explanation, Node, Support
+from elenctic.explanation import Explanation, Handle, Node, Support
 
 ALTERNATIVES_SHOWN: Final = 5
 """How many of an atom's alternatives a tree draws; `More` stands for the rest."""
@@ -66,12 +67,55 @@ def alternatives(node: Node) -> list[Also | More]:
     return [*(Also(node.atom, each) for each in shown), *([More(left)] if left else [])]
 
 
-def grow(explanation: Explanation) -> list[Branch]:
+type Beneath = Callable[[Node], tuple[Handle, ...]]
+"""The nodes a tree draws beneath a node's step, in order."""
+
+
+def _children(node: Node) -> tuple[Handle, ...]:
+    return node.children
+
+
+def shown_beneath(explanation: Explanation) -> Beneath:
+    """Say what is drawn beneath a node when only the atoms the answer set shows are drawn.
+
+    An atom that holds and is not shown is hidden, unless it is a root: what is drawn beneath it
+    is drawn in its place, so a chain of support stays connected, and a hidden atom with nothing
+    shown beneath it is left out. An atom that does not hold is no atom of the answer set, which
+    `#show` says nothing of, so it is drawn. Hidden atoms hold, and presence is well founded, so
+    no hidden atom lies beneath itself.
+    """
+    nodes = {node.handle: node for node in explanation.nodes}
+    shown = {str(literal) for literal in explanation.counterexample.answer_set.shown}
+    roots = set(explanation.roots)
+    hidden = {
+        node.handle
+        for node in explanation.nodes
+        if node.holds and node.atom not in shown and node.handle not in roots
+    }
+    lifted: dict[Handle, tuple[Handle, ...]] = {}
+
+    def beneath(node: Node) -> tuple[Handle, ...]:
+        drawn = (lifted[each] if each in hidden else (each,) for each in node.children)
+        return tuple(dict.fromkeys(handle for each in drawn for handle in each))
+
+    pending = sorted(hidden)
+    while pending:
+        node = nodes[pending[-1]]
+        waiting = [each for each in node.children if each in hidden and each not in lifted]
+        if waiting:
+            pending += waiting
+            continue
+        lifted[pending.pop()] = beneath(node)
+    return beneath
+
+
+def grow(explanation: Explanation, *, shown_only: bool = False) -> list[Branch]:
     """Grow the tree of an explanation from its roots, each node's steps drawn once.
 
     Beneath a step go its reasons, then its alternatives. A node met again is an `Again`, unless it
-    has no reasons to draw.
+    has no reasons to draw. With `shown_only`, only the atoms `shown_beneath` keeps are drawn.
     """
+    under = shown_beneath(explanation) if shown_only else _children
     nodes = {node.handle: node for node in explanation.nodes}
     drawn: set[str] = set()
     top: list[Branch] = []
@@ -84,14 +128,15 @@ def grow(explanation: Explanation) -> list[Branch]:
             into.append(Branch(item))
             continue
         node = nodes[item]
-        if item in drawn and node.children:
+        children = under(node)
+        if item in drawn and children:
             into.append(Branch(Again(node)))
             continue
         drawn.add(item)
         also = alternatives(node)
-        chained = len(node.children) == 1 and not also and not root
+        chained = len(children) == 1 and not also and not root
         branch = Branch(Step(node), chained=chained)
         into.append(branch)
-        below = [*node.children, *also]
+        below = [*children, *also]
         pending.extend((each, False, branch.branches) for each in reversed(below))
     return top

@@ -234,7 +234,7 @@ def test_a_source_that_could_not_be_checked_starts_closed_with_its_one_reason() 
     reason = "elenctic: internal error: ValueError: boom"
     row = outline.entry(
         Entry("x.lp", Internal("ValueError", "boom")),
-        Glyphs.PLAIN,
+        PLAIN,
         source_lines(None),
         lambda _refusal, _text, _source: reason,
         lambda _finding: 0,
@@ -271,7 +271,7 @@ def test_every_row_of_any_explanation_is_the_text_views_line(
     explanation = opened.explain(ATOMS, found, max_depth=depth)
     style = Style(Color.OFF, glyphs)
     text = "\n".join(explanation_lines(explanation, style, spans=False, own="t.lp"))
-    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    rows = outline.explained(explanation, style, 0, own="t.lp", over=None)
     assert follows_the_text_view(rows, style, text)
 
 
@@ -294,7 +294,7 @@ def test_every_row_of_an_extremum_s_explanation_is_the_text_views_line(
     explanation = opening.explain([Literal("p"), Literal("r")], counterexample)
     style = Style(Color.OFF, glyphs)
     lines = explanation_lines(explanation, style, spans=False, own="t.lp")
-    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    rows = outline.explained(explanation, style, 0, own="t.lp", over=None)
     assert follows_the_text_view(rows, style, "\n".join(lines))
     painted_rows = [painted(row, style) for row in flat(rows)]
     assert sum("aggregate, line 1: is " in row for row in painted_rows) == 2
@@ -321,7 +321,7 @@ def test_every_row_of_a_disjunction_s_explanation_is_the_text_views_line(
     explanation = opening.explain(roots, counterexample)
     style = Style(Color.OFF, glyphs)
     lines = explanation_lines(explanation, style, spans=False, own="t.lp")
-    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    rows = outline.explained(explanation, style, 0, own="t.lp", over=None)
     assert follows_the_text_view(rows, style, "\n".join(lines))
     painted_rows = [painted(row, style) for row in flat(rows)]
     assert any("disjunct, line 1 (" in row for row in painted_rows)
@@ -347,7 +347,7 @@ def test_every_row_of_an_atom_no_instance_derives_is_the_text_views_line(
     explanation = opening.explain([Literal("a"), Literal("b")], counterexample)
     style = Style(Color.OFF, glyphs)
     lines = explanation_lines(explanation, style, spans=False, own="t.lp")
-    rows = outline.explained(explanation, glyphs, 0, own="t.lp", over=None)
+    rows = outline.explained(explanation, style, 0, own="t.lp", over=None)
     assert follows_the_text_view(rows, style, "\n".join(lines))
     painted_rows = [painted(row, style) for row in flat(rows)]
     assert sum(": no instance, " in row and " never holds" in row for row in painted_rows) == 2
@@ -1386,7 +1386,7 @@ def test_enter_on_an_answer_set_a_warrant_names_asks_why_under_its_assumptions(
     [
         (("explain", str(EXAMPLES / "chain.lp")), {"x"}),
         (("why", str(EXAMPLES / "absent.lp"), "access(ann,db)", "--answer-set", "1"), {"f", "e"}),
-        (("ask", str(EXAMPLES / "team.lp"), "team(ann)"), {"f", "e", "s", "+", "x"}),
+        (("ask", str(EXAMPLES / "team.lp"), "team(ann)"), {"f", "e", "s", "+", "x", "o"}),
     ],
 )
 def test_question_mark_shows_the_keys_that_apply_in_the_legends_words(
@@ -2470,7 +2470,7 @@ def test_the_footer_fits_the_terminal_and_keeps_the_keys_that_matter_most(
     assert [PRESSED[a] + " " + KEYS[a] for a in ("keys", "back", "quit")] == [
         word for word in words if word.split()[0] in {"?", "esc", "q"}
     ]
-    assert width < 140 or len(keys) == (11 if argv[0] == "why" else 12)
+    assert width < 140 or len(keys) == (12 if argv[0] == "why" else 13)
 
 
 def test_the_footer_shows_every_key_where_there_is_room_and_sheds_the_least_wanted_first(
@@ -2490,7 +2490,7 @@ def test_the_footer_shows_every_key_where_there_is_room_and_sheds_the_least_want
     drive(view, style, act)
     wide, narrower, narrow, narrowest, again = seen
     assert wide == again
-    assert len(wide) == 12
+    assert len(wide) == 13
     ranked = [f"{PRESSED[a]} {KEYS[a]}" for a in FOOTER_PRIORITY]
     present = [word for word in ranked if word in wide]
     for fewer in (narrower, narrow, narrowest):
@@ -2538,3 +2538,201 @@ def test_fit_sheds_the_keys_that_matter_least_and_keeps_the_rest_in_order(
     shown, compact = fit(keys, width)
     assert [each.action for each in shown] == kept
     assert compact
+
+
+HIDING = "a. b :- a. c :- b. d :- c. e :- not d. #show a/0. #show d/0. #show e/0.\n"
+"""`b` and `c` are hidden: `d` is shown by `a`, and `e` fails the claim for want of `d`."""
+
+
+def _hiding(tmp_path: Path) -> list[tuple[str, ...]]:
+    path = tmp_path / "hiding.lp"
+    path.write_text(f"% @expect sat\n% @brave {{ e }}\n{HIDING}")
+    return [
+        ("explain", str(path)),
+        ("why", str(path), "d", "--answer-set", "1"),
+        ("why", str(path), "d"),
+    ]
+
+
+def _text_of(*argv: str, capsys: pytest.CaptureFixture[str]) -> str:
+    main([*argv, "--format", "text"])
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("which", range(3))
+def test_every_row_is_the_text_views_line_under_shown_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    which: int,
+) -> None:
+    argv = _hiding(tmp_path)[which]
+    code, view, style = viewed(monkeypatch, *argv, "--shown-only")
+    capsys.readouterr()
+    text = _text_of(*argv, "--shown-only", capsys=capsys)
+    assert style.shown_only
+    assert follows_the_text_view(loaded(view), style, text)
+    assert "c :- b." not in text
+    assert code == main([*argv, "--shown-only", "--format", "text"])
+
+
+@pytest.mark.parametrize("which", range(3))
+def test_o_toggles_the_view_between_the_text_views_two_forms(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    which: int,
+) -> None:
+    argv = _hiding(tmp_path)[which]
+    _, view, style = viewed(monkeypatch, *argv)
+    capsys.readouterr()
+    every = _text_of(*argv, capsys=capsys)
+    only = _text_of(*argv, "--shown-only", capsys=capsys)
+    seen: list[tuple[bool, bool, int]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        for text in (only, every, only):
+            await pilot.press("o")
+            await settled(pilot)
+            screen = app.screen
+            assert isinstance(screen, Viewing)
+            tops = [n.data for n in outline_of(app).root.children if n.data]
+            shown = outline_of(app).style
+            rows = list(flat(tops))
+            seen.append((shown.shown_only, follows_the_text_view(tops, shown, text), len(rows)))
+
+    drive(view, style, act)
+    assert [(a, b) for a, b, _ in seen] == [(True, True), (False, True), (True, True)]
+    assert seen[0][2] == seen[2][2] < seen[1][2]
+
+
+def test_o_keeps_what_plus_and_x_found(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "guarded.lp"
+    path.write_text(f"{GUARDED}#show p/0. #show w/0.\n")
+    argv = ("why", str(path), "p", "--answer-set", "1", "--max-depth", "1")
+    _, view, style = viewed(monkeypatch, *argv)
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, _steps_on("p"))
+        await pilot.pause()
+        await pilot.press("x")
+        await settled(pilot)
+        seen.append(_lines(app, style))
+        await pilot.press("o")
+        await settled(pilot)
+        seen.append(_lines(app, outline_of(app).style))
+
+    drive(view, style, act)
+    before, after = seen
+    assert any(line.startswith("not t ") for line in before)
+    assert any(line.startswith("not t ") for line in after)
+    assert len(after) < len(before)
+    assert not any(line.startswith(("q ", "v ")) for line in after)
+
+
+def test_o_is_the_keys_word_and_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _, view, style = viewed(monkeypatch, *_hiding(tmp_path)[1])
+    assert (KEYS["shown"], PRESSED["shown"]) == ("shown only", "o")
+    assert view.again is not None
+    assert not style.shown_only
+
+
+def test_o_on_a_view_that_draws_no_explanation_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, view, style = viewed(monkeypatch, "ask", str(EXAMPLES / "team.lp"), "team(ann)")
+    seen: list[list[str]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        seen.append(_lines(app, style))
+        await pilot.press("o")
+        await settled(pilot)
+        seen.append(_lines(app, style))
+        assert isinstance(app.screen, Viewing)
+        app.screen.action_shown()
+        await settled(pilot)
+        seen.append(_lines(app, style))
+
+    drive(view, style, act)
+    assert view.again is None
+    assert seen[0] == seen[1] == seen[2]
+
+
+DEEP_CLAIM = "% @expect sat\n% @brave { e }\na. e :- b. b :- c. c :- z. #show a/0. #show e/0.\n"
+"""The claim for `e` fails; the explanation of why `e` is absent has `z` four absences down."""
+
+
+def test_o_on_a_claims_evidence_keeps_the_depth_and_the_cursor_at_the_top(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "deep.lp"
+    path.write_text(DEEP_CLAIM)
+    _, view, style = viewed(monkeypatch, "explain", str(path), "--max-depth", "1")
+    calls = _counting(view)
+    seen: list[tuple[list[str], int, bool]] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        _cursor_to(app, _steps_on("e"))
+        await pilot.pause()
+        await pilot.press("plus")
+        await settled(pilot)
+        await pilot.press("f")
+        await pilot.press("o")
+        await settled(pilot)
+        screen = app.screen
+        assert isinstance(screen, Viewing)
+        tree = outline_of(app)
+        seen.append((_lines(app, tree.style), tree.cursor_line, screen.failures_only))
+
+    drive(view, style, act)
+    ((lines, cursor, failures_only),) = seen
+    assert (cursor, failures_only) == (0, False)
+    assert any(line.startswith("not b ") for line in lines)
+    assert not any(line.startswith("c ") for line in lines)
+    assert calls[-1] == (0, 2)
+
+
+def test_o_stops_the_call_still_finding_and_shows_the_view_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "deep.lp"
+    path.write_text(DEEP_CLAIM)
+    gate = Gate(heeds=False)
+    _, view, style = viewed(monkeypatch, "explain", str(path), "--max-depth", "1")
+    seen: list[object] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        view.evidence = gate.evidence
+        try:
+            _cursor_to(app, _steps_on("e"))
+            await pilot.pause()
+            await pilot.press("plus")
+            await _started(gate)
+            pending = list(app.searches)
+            await pilot.press("o")
+            await pilot.pause()
+            seen.extend([len(pending), [s.stop.is_set() for s in pending]])
+            seen.append([n.message for n in app._notifications])  # noqa: SLF001
+        finally:
+            gate.through.set()
+
+    drive(view, style, act)
+    assert seen == [1, [True], [CANCELLED]]
+
+
+def test_o_does_not_offer_itself_where_a_run_draws_no_explanation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, view, _ = viewed(monkeypatch, "test", str(EXAMPLES / "chain.lp"))
+    assert view.again is None

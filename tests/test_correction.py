@@ -48,6 +48,7 @@ def lines_of(correction: Correction) -> list[tuple[int, str]]:
     )
 
 
+PLAIN_STYLE = Style(Color.OFF, Glyphs.PLAIN)
 ONE_OR_TWO = "p(1..4).\n{ fix }.\n:- p(X), not fix.\nq.\nr.\n:- fix, q.\n:- fix, r.\n"
 
 FOUR = [(3, "{X=1}"), (3, "{X=2}"), (3, "{X=3}"), (3, "{X=4}")]
@@ -156,7 +157,7 @@ def test_the_text_words_the_correction_and_its_caveat() -> None:
 
 
 def test_the_tui_rows_hold_the_correction() -> None:
-    rows = outline.contradicted(contradiction("p.\n:- p.\n"), Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.contradicted(contradiction("p.\n:- p.\n"), PLAIN_STYLE, 0, own="t.lp")
     words = ["".join(piece.text for piece in row.phrase) for row in rows]
     assert any("correction: dropping the constraints blamed together" in word for word in words)
 
@@ -186,7 +187,7 @@ def test_the_text_and_tui_show_the_correction_of_a_literal_ruled_out() -> None:
     text = "\n".join(ruled_out_lines(found.ruled_out, style, spans=False, own="t.lp"))
     assert "correction: dropping these together is enough" in text
     assert text.count("without the constraints dropped:") == 1  # the blamed one points above
-    rows = outline.ruled(found.ruled_out, Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.ruled(found.ruled_out, PLAIN_STYLE, 0, own="t.lp")
     words = ["".join(piece.text for piece in row.phrase) for row in rows]
     assert any("correction: dropping these" in word for word in words)
     assert sum("t.lp:" in word for word in words) == 3  # one blamed, two dropped
@@ -194,7 +195,7 @@ def test_the_text_and_tui_show_the_correction_of_a_literal_ruled_out() -> None:
 
 def test_the_tui_says_when_no_correction_was_found() -> None:
     found = replace(contradiction("p.\n:- p.\n"), correction=None)
-    rows = outline.contradicted(found, Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.contradicted(found, PLAIN_STYLE, 0, own="t.lp")
     assert "".join(piece.text for piece in rows[-1].phrase).endswith(
         "correction: none found; the search was cut first"
     )
@@ -264,7 +265,7 @@ def test_a_correction_sharing_nothing_with_the_blame_shows_every_tree() -> None:
 
 def test_the_tui_says_in_one_row_when_the_correction_is_the_blamed_instances() -> None:
     found = contradiction("p.\nq :- p.\n:- q.\n")
-    rows = outline.contradicted(found, Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.contradicted(found, PLAIN_STYLE, 0, own="t.lp")
     words = ["".join(piece.text for piece in row.phrase) for row in rows]
     assert sum("t.lp:" in word for word in words) == 1  # the blamed one; the correction says so
     assert words[-1].endswith("correction: dropping the constraints blamed together is enough")
@@ -283,7 +284,7 @@ def below(row: outline.Row) -> list[str]:
 
 
 def test_the_tui_points_a_correction_instance_explained_as_blamed_above() -> None:
-    rows = outline.contradicted(contradiction(PARTIAL), Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.contradicted(contradiction(PARTIAL), PLAIN_STYLE, 0, own="t.lp")
     at = next(
         i for i, row in enumerate(rows) if "correction:" in "".join(p.text for p in row.phrase)
     )
@@ -303,7 +304,7 @@ def test_the_tui_shows_the_correction_of_a_literal_ruled_out_as_the_text_does() 
     found = why(Program(RULED_PARTIAL, "t.lp"), Literal("a"))
     assert isinstance(found, Warrant)
     assert found.ruled_out is not None
-    rows = outline.ruled(found.ruled_out, Glyphs.PLAIN, 0, own="t.lp")
+    rows = outline.ruled(found.ruled_out, PLAIN_STYLE, 0, own="t.lp")
     at = next(
         i for i, row in enumerate(rows) if "correction:" in "".join(p.text for p in row.phrase)
     )
@@ -367,9 +368,7 @@ def test_the_tui_does_not_point_above_a_correction_instance_blamed_without_expla
         else b
         for b in found.constraints
     )
-    rows = outline.contradicted(
-        replace(found, constraints=unexplained), Glyphs.PLAIN, 0, own="t.lp"
-    )
+    rows = outline.contradicted(replace(found, constraints=unexplained), PLAIN_STYLE, 0, own="t.lp")
     lines = ["".join(p.text for p in row.phrase) for row in rows] + [
         line for row in rows for line in below(row)
     ]
