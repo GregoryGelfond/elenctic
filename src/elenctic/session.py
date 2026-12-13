@@ -47,6 +47,7 @@ from elenctic.explanation import (
     Node,
     Outranked,
     Paid,
+    RuledOut,
     Sense,
 )
 from elenctic.grounded import Grounded
@@ -297,9 +298,7 @@ class Session(Grounded):
         The optimum `against`, else the first, is explained `max_depth` absences deep: why it lacks
         the literals, and why it holds the `lacking` ones.
         """
-        assumed = scenario | {Assumption(literal) for literal in literals}
-        assumed |= {Assumption(literal, holds=False) for literal in lacking}
-        optima = self._optima(scenario, assumed)
+        optima = self._optima(scenario, _assumed(scenario, literals, lacking))
         if not isinstance(optima, tuple):
             return optima
         optimum, assuming = optima
@@ -377,6 +376,52 @@ class Session(Grounded):
         if isinstance(switched, Fault):
             return refutation
         return switched.blamed(refutation, scenario, max_depth)
+
+    def rule_out(
+        self,
+        literals: Atoms,
+        scenario: Scenario = frozenset(),
+        *,
+        lacking: Atoms = frozenset(),
+        max_depth: int | Limit = Limit.UNBOUNDED,
+    ) -> RuledOut | Ended | None:
+        """Name the constraints and choice bounds that rule out the literals, lacking the others.
+
+        `None` when some answer set of `scenario` is so, or none would be even without every
+        constraint and choice bound: the rules, the theory, or the scenario alone rule it out. The
+        instances are blamed as `blame` blames them, in an answer set that is so without them. A
+        literal the grounding has no atom for holds in no answer set, with or without them.
+        """
+        atoms = self._control.symbolic_atoms
+        if any(atoms[each.symbol] is None for each in literals):
+            return None
+        assumed = _assumed(scenario, literals, lacking)
+        limits = replace(self.limits, max_answer_sets=1)
+        match self.solve(assumed, limits=limits, interrupt=self.interrupt):
+            case Inconclusive(cut):
+                return Ended(cut)
+            case Inconsistent(refutation):
+                found = self._relaxed(refutation, assumed, max_depth)
+            case _:
+                return None
+        if found is None:
+            return None
+        return RuledOut(literals, found.constraints, lacking, found.minimal)
+
+    def _relaxed(
+        self, refutation: Refutation, assumed: Scenario, max_depth: int | Limit
+    ) -> Contradiction | None:
+        """Blame the constraints that leave `assumed` no answer set, if without them it has one."""
+        switched = self._switched()
+        if isinstance(switched, Fault):
+            return None
+        limits = replace(self.limits, max_answer_sets=1)
+        if not isinstance(
+            switched.solve(assumed, limits=limits, interrupt=self.interrupt), Consistent
+        ):
+            return None
+        found = switched.blamed(refutation, assumed, max_depth)
+        return found if isinstance(found, Contradiction) else None
 
     def blamed(
         self, refutation: Refutation, scenario: Scenario, max_depth: int | Limit
@@ -685,8 +730,19 @@ class Session(Grounded):
             return ranked
         derivations = self._derivations(query, witnesses, read, max_depth)
         named = tuple(each.at() for each in witnesses)
+        outranked, ruled_out = _ranking(ranked)
         return Warrant(
-            query, answer, named, derivations, refutation, past, over, read, mode, outranked=ranked
+            query,
+            answer,
+            named,
+            derivations,
+            refutation,
+            past,
+            over,
+            read,
+            mode,
+            outranked=outranked,
+            ruled_out=ruled_out,
         )
 
     def _ranked(
@@ -696,15 +752,22 @@ class Session(Grounded):
         over: Range,
         scenario: Scenario,
         max_depth: int | Limit,
-    ) -> Outranked | Ended | None:
-        """Rank a query of one literal, or its negation, that the optima do not all give."""
+    ) -> Outranked | RuledOut | Ended | None:
+        """Rank a query of one literal, or its negation, that the answer sets do not all give.
+
+        Over the optima, a worse answer set may give it; else constraints may rule it out of all.
+        """
         given = giving(query)
-        if over is not Range.OPTIMAL or answer is Answer.YES or given is None:
+        if answer is Answer.YES or given is None:
             return None
         wanted = given[Truth.TRUE]
         held = frozenset(each.literal for each in wanted if each.holds)
         lacking = frozenset(each.literal for each in wanted if not each.holds)
-        return self.outrank(held, scenario, lacking=lacking, max_depth=max_depth)
+        if over is Range.OPTIMAL:
+            ranked = self.outrank(held, scenario, lacking=lacking, max_depth=max_depth)
+            if ranked is not None:
+                return ranked
+        return self.rule_out(held, scenario, lacking=lacking, max_depth=max_depth)
 
     def _derivations(
         self, query: Query, witnesses: tuple[Taken, ...], read: int | None, max_depth: int | Limit
@@ -815,7 +878,20 @@ class Session(Grounded):
         never = self._never(entails.literals, claim.scenario)
         if isinstance(never, Ended):
             return never
-        return self.explain(never, first, max_depth=max_depth) if never else None
+        return self._absent(never, first, claim.scenario, max_depth)
+
+    def _absent(
+        self,
+        never: list[Literal],
+        first: Counterexample,
+        scenario: Scenario,
+        max_depth: int | Limit,
+    ) -> RuledOut | Explanation | Ended | None:
+        """Rule out the literals no answer set holds, or else explain their absence from `first`."""
+        if not never:
+            return None
+        ruled = self.rule_out(frozenset(never), scenario, max_depth=max_depth)
+        return ruled or self.explain(never, first, max_depth=max_depth)
 
     def _entails_optimally(
         self, claim: Claim, entails: Entails, max_depth: int | Limit
@@ -831,9 +907,10 @@ class Session(Grounded):
             return found
         at, answer_set, missing = found
         ranked = self.outrank(frozenset(missing), claim.scenario, max_depth=max_depth)
-        if ranked is not None:
-            return ranked
-        return self.explain(missing, Counterexample(answer_set, at, read), max_depth=max_depth)
+        ruled = ranked or self.rule_out(frozenset(missing), claim.scenario, max_depth=max_depth)
+        return ruled or self.explain(
+            missing, Counterexample(answer_set, at, read), max_depth=max_depth
+        )
 
     def _asks(self, claim: Claim, asks: Asks, max_depth: int | Limit) -> Evidence | Ended | None:
         members = self._members(claim.scenario, asks.over)
@@ -876,6 +953,23 @@ def _bound(answers: Answers, values: tuple[Symbol, ...], cut: Truncation | None)
         message = f"the query has no binding to {', '.join(f'{n} = {v}' for n, v in named)}"
         raise ValueError(message)
     return found
+
+
+def _assumed(scenario: Scenario, literals: Atoms, lacking: Atoms) -> Scenario:
+    """Assume, beside `scenario`, that the literals hold and the `lacking` ones do not."""
+    held = {Assumption(literal) for literal in literals}
+    return scenario | held | {Assumption(literal, holds=False) for literal in lacking}
+
+
+def _ranking(ranked: Outranked | RuledOut | None) -> tuple[Outranked | None, RuledOut | None]:
+    """Part a ranking into how the objective outranks a query, and what rules it out."""
+    match ranked:
+        case Outranked():
+            return ranked, None
+        case RuledOut():
+            return None, ranked
+        case _:
+            return None, None
 
 
 def _node(explanation: Explanation, handle: Handle) -> Node:

@@ -8,7 +8,14 @@ from collections.abc import Callable
 from itertools import count
 
 from elenctic.determination import Range
-from elenctic.explanation import Contradiction, Explanation, Explanations, Handle, Outranked
+from elenctic.explanation import (
+    Contradiction,
+    Explanation,
+    Explanations,
+    Handle,
+    Outranked,
+    RuledOut,
+)
 from elenctic.legend import ASK, WHY, Question, tally, titled
 from elenctic.literals import Literal
 from elenctic.patterns import Pattern
@@ -25,8 +32,9 @@ from elenctic.verdicts import Finding
 type Depth = int | Limit
 type Evidenced = Callable[[Entry, Finding, Depth], Finding | Fault | Internal]
 """Find a failed claim's evidence at a depth, or say why it cannot be found."""
-type Found = Explanation | Outranked | Explanations | Contradiction | outline.Unfound
-"""What `why` finds for an atom: its explanation, how an objective outranks it, or why neither."""
+type Found = Explanation | Outranked | RuledOut | Explanations | Contradiction | outline.Unfound
+"""What `why` finds for an atom: its explanation, how an objective outranks it, the constraints
+that rule it out, or why none of these."""
 type Explained = Callable[[Depth, frozenset[Handle]], Found | Fault | Internal]
 """Find why an atom holds, or not, at a depth, the conditions of some atoms that hold explained
 too, or say why there is nothing to explain."""

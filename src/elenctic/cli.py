@@ -22,7 +22,14 @@ from elenctic.about import VersionExit, package
 from elenctic.check import check
 from elenctic.determination import Range, Refutation, Truncation, option
 from elenctic.engine import common_root, held_root, loaded_libraries, shared_root
-from elenctic.explanation import Contradiction, Explanation, Explanations, Handle, Outranked
+from elenctic.explanation import (
+    Contradiction,
+    Explanation,
+    Explanations,
+    Handle,
+    Outranked,
+    RuledOut,
+)
 from elenctic.human import (
     Argument,
     Format,
@@ -1224,6 +1231,7 @@ class _Explaining:
     ) -> (
         Explanation
         | Outranked
+        | RuledOut
         | Explanations
         | Contradiction
         | Refutation
@@ -1391,7 +1399,9 @@ def _chart_warrant(
     _charted([], render_why(source, queried(query), result, presentation, form=form, spans=False))
 
 
-type _Explained = Explanation | Outranked | Explanations | Contradiction | Refutation | Ended
+type _Explained = (
+    Explanation | Outranked | RuledOut | Explanations | Contradiction | Refutation | Ended
+)
 """What `why` finds in an answer set, or in each, or why there is none."""
 
 

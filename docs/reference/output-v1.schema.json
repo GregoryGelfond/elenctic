@@ -23,6 +23,9 @@
           "$ref": "#/$defs/outranked"
         },
         {
+          "$ref": "#/$defs/ruled_out"
+        },
+        {
           "$ref": "#/$defs/explanations"
         },
         {
@@ -1373,6 +1376,9 @@
               "$ref": "#/$defs/contradiction"
             },
             {
+              "$ref": "#/$defs/ruled_out"
+            },
+            {
               "$ref": "#/$defs/ended"
             },
             {
@@ -1833,6 +1839,43 @@
       },
       "additionalProperties": false
     },
+    "ruled_out": {
+      "type": "object",
+      "required": [
+        "kind",
+        "literals",
+        "constraints",
+        "lacking",
+        "minimal"
+      ],
+      "properties": {
+        "kind": {
+          "const": "ruled_out"
+        },
+        "literals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blamed"
+          }
+        },
+        "lacking": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "minimal": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "run": {
       "type": "object",
       "required": [
@@ -2154,7 +2197,8 @@
         "over",
         "read",
         "mode",
-        "outranked"
+        "outranked",
+        "ruled_out"
       ],
       "properties": {
         "kind": {
@@ -2255,6 +2299,16 @@
           "oneOf": [
             {
               "$ref": "#/$defs/outranked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ruled_out": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ruled_out"
             },
             {
               "type": "null"
