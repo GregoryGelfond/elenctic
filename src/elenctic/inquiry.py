@@ -19,6 +19,7 @@ from elenctic.explanation import (
     Explanations,
     Handle,
     Outranked,
+    RuledOut,
 )
 from elenctic.gates import hidden_in, lacks_objective, theoretical
 from elenctic.literals import Literal, Scenario, Symbol
@@ -32,10 +33,19 @@ from elenctic.spans import Span, failure
 from elenctic.verdicts import Ended
 
 type Why = (
-    Explanation | Outranked | Explanations | Warrant | Contradiction | Refutation | Ended | Fault
+    Explanation
+    | Outranked
+    | RuledOut
+    | Explanations
+    | Warrant
+    | Contradiction
+    | Refutation
+    | Ended
+    | Fault
 )
-"""What `why` comes to: the explanation, or the ranking that outranks what was asked, or those
-of every answer set, or the warrant, or why there is none: the constraints to blame, if any are."""
+"""What `why` comes to: the explanation, or the ranking that outranks what was asked, or the
+constraints that rule it out, or those of every answer set, or the warrant, or why there is none:
+the constraints to blame, if any are."""
 type Ask = Answered | Refutation | Ended | Fault
 """What `ask` comes to: the answer, or why there is none."""
 
@@ -56,7 +66,7 @@ class WhyExit(IntEnum):
     def of(cls, result: Why | Internal) -> WhyExit:
         """Name the status a result exits with."""
         match result:
-            case Explanation() | Outranked() | Warrant():
+            case Explanation() | Outranked() | RuledOut() | Warrant():
                 return cls.EXPLAINED
             case Contradiction():
                 return cls.FAULT
@@ -164,7 +174,7 @@ class _Warranted(_Searched, total=False):
 @overload
 def why(
     program: Program, asked: Literal | Not | None, *, index: int, **given: Unpack[_Explaining]
-) -> Explanation | Outranked | Contradiction | Refutation | Ended | Fault: ...
+) -> Explanation | Outranked | RuledOut | Contradiction | Refutation | Ended | Fault: ...
 @overload
 def why(
     program: Program, asked: Literal | Not | None, *, index: Index, **given: Unpack[_Explaining]
@@ -176,7 +186,9 @@ def why(
     *,
     index: int | Index,
     **given: Unpack[_Explaining],
-) -> Explanation | Outranked | Explanations | Contradiction | Refutation | Ended | Fault: ...
+) -> (
+    Explanation | Outranked | RuledOut | Explanations | Contradiction | Refutation | Ended | Fault
+): ...
 @overload
 def why(
     program: Program, asked: Query, *, index: None = None, **given: Unpack[_Warranted]
@@ -211,7 +223,9 @@ def why(  # noqa: PLR0913
     script in the program is refused unless `allow_python`.
 
     Over the optima, a literal the answer set lacks, or a negation it falsifies, that a worse
-    answer set satisfies is `Outranked`, unless some optimum satisfies it too.
+    answer set satisfies is `Outranked`, unless some optimum satisfies it too. Over either, one the
+    answer set fails that no answer set satisfies, but some would without constraints or choice
+    bounds, is `RuledOut`.
     """
     inside = None if index is None else (index, _signed(asked))
     if asked is not None and (refused := _unanswerable(asked)) is not None:
@@ -240,14 +254,22 @@ def _in_one(
     signed: tuple[Literal, bool] | None,
     searched: tuple[Scenario, Range],
     reach: _Reach,
-) -> Explanation | Outranked | Contradiction | Refutation | Ended | Fault:
-    """Explain the literal, or what it shows, in the `at`-th answer set; past the last, a fault."""
+) -> Explanation | Outranked | RuledOut | Contradiction | Refutation | Ended | Fault:
+    """Explain the literal, or what it shows, in the `at`-th answer set; past the last, a fault.
+
+    A literal it fails that constraints rule out of every answer set is ruled out instead.
+    """
     scenario, over = searched
     found = session_.counterexample(at, scenario, over=over)
     if not isinstance(found, Counterexample):
         if found is None:
             return _past(session_, at, scenario, over)
         return _blamed(session_, found, scenario, reach.max_depth)
+    if signed is not None and (signed[0] in found.answer_set.atoms) is not signed[1]:
+        held, lacking = _sides(signed)
+        ruled = session_.rule_out(held, scenario, lacking=lacking, max_depth=reach.max_depth)
+        if ruled is not None:
+            return ruled
     return _in(session_, signed, found, searched, reach)
 
 
@@ -313,14 +335,20 @@ def _in_an_optimum(
     """Explain the literal in the optimum `found`; where it fails it, how it is outranked."""
     atom, holds = signed
     if (atom in found.answer_set.atoms) is not holds:
-        wanted, none = frozenset({atom}), frozenset[Literal]()
-        held, lacking = (wanted, none) if holds else (none, wanted)
+        held, lacking = _sides(signed)
         ranked = session_.outrank(
             held, scenario, lacking=lacking, against=found, max_depth=reach.max_depth
         )
         if ranked is not None:
             return ranked
     return session_.explain((atom,), found, max_depth=reach.max_depth, expanded=reach.expanded)
+
+
+def _sides(signed: tuple[Literal, bool]) -> tuple[frozenset[Literal], frozenset[Literal]]:
+    """Part a signed literal into the literals asked to hold and those asked to lack."""
+    atom, holds = signed
+    wanted, none = frozenset({atom}), frozenset[Literal]()
+    return (wanted, none) if holds else (none, wanted)
 
 
 def _warranted(

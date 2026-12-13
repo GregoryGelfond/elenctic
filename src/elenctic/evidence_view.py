@@ -12,7 +12,14 @@ from typing import Final, cast
 from elenctic.branches import Branch, Line, grow
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
-from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked
+from elenctic.explanation import (
+    Blamed,
+    Contradiction,
+    Explanation,
+    Explanations,
+    Outranked,
+    RuledOut,
+)
 from elenctic.legend import (
     ASK,
     EVIDENCE,
@@ -38,6 +45,7 @@ from elenctic.legend import (
     paying,
     ranking,
     rootless,
+    ruling_out,
     said,
     shows_why,
     streamed,
@@ -216,7 +224,25 @@ def contradiction_lines(
     pen = _Pen(style)
     refuted, blame = blaming(contradiction)
     lines = [pen.line(refuted), pen.margin("  |"), pen.line(blame)]
-    for each in contradiction.constraints:
+    return lines + _blamed_lines(pen, contradiction.constraints, spans=spans, own=own)
+
+
+def ruled_out_lines(ruled: RuledOut, style: Style, *, spans: bool, own: str) -> list[str]:
+    """Write what no answer set has, and each constraint instance that rules it out.
+
+    Beneath each, the tree of why its body holds where it fires, in an answer set that has it.
+    """
+    pen = _Pen(style)
+    lines = [pen.line(ruling_out(ruled))]
+    return lines + _blamed_lines(pen, ruled.constraints, spans=spans, own=own)
+
+
+def _blamed_lines(
+    pen: _Pen, constraints: tuple[Blamed, ...], *, spans: bool, own: str
+) -> list[str]:
+    """Write each blamed instance, and beneath it why its body holds where it fires, if shown."""
+    lines: list[str] = []
+    for each in constraints:
         lines += [pen.line(phrase) for phrase in blamed(each)]
         if each.explanation is not None:
             lines += [f"    {line}" for line in _tree(pen, each.explanation, spans=spans, own=own)]
@@ -239,6 +265,8 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
             lines += outranked_lines(evidence, style, lines_of, spans=spans, own=span.source)
         case Contradiction():
             lines += contradiction_lines(evidence, style, spans=spans, own=span.source)
+        case RuledOut():
+            lines += ruled_out_lines(evidence, style, spans=spans, own=span.source)
         case _:
             lines.append(pen.line(unfound(evidence)))
     return [*lines, ""]
@@ -247,7 +275,7 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
 def why_lines(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Outranked | Explanations | Contradiction | Refutation | Ended,
+    result: Explanation | Outranked | RuledOut | Explanations | Contradiction | Refutation | Ended,
     style: Style,
     lines_of: Lines,
     *,
@@ -273,6 +301,8 @@ def why_lines(  # noqa: PLR0913
                 lines += [pen.margin("  |"), pen.line(unfound(Ended(result.cut)))]
         case Contradiction():
             lines += contradiction_lines(result, style, spans=spans, own=source)
+        case RuledOut():
+            lines += ruled_out_lines(result, style, spans=spans, own=source)
         case _:
             lines.append(pen.line(unfound(result)))
     return [*lines, ""]
@@ -336,6 +366,9 @@ def warrant_lines(
     lines += [] if kept is None else [pen.line(kept)]
     if warrant.outranked is not None:
         lines += ranking_lines(warrant.outranked, style, lines_of)
+    if warrant.ruled_out is not None:
+        lines += ruled_out_lines(warrant.ruled_out, style, spans=spans, own=source)
+        lines.append(pen.margin("  |"))
     return [*lines, *(pen.line(each) for each in warranted(warrant, instance)), ""]
 
 

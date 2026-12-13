@@ -380,9 +380,24 @@ class Contradiction:
     minimal: bool = True
 
 
-type Evidence = Explanation | Refutation | Outranked | Contradiction
+@dataclass(frozen=True, slots=True)
+class RuledOut:
+    """What no answer set has, though some has it without these `constraints` together.
+
+    No answer set holds the `literals` and lacks the `lacking` ones; without the constraint and
+    choice-bound instances blamed, one does. Without any one of them some answer set is so, when
+    `minimal`; the search was cut before it could show that, otherwise.
+    """
+
+    literals: Atoms
+    constraints: tuple[Blamed, ...]
+    lacking: Atoms = frozenset()
+    minimal: bool = True
+
+
+type Evidence = Explanation | Refutation | Outranked | Contradiction | RuledOut
 """What bears on a failed claim: why it fails in a counterexample, a clash of its assumptions, the
-constraints to blame for it, or an objective that outranks what it expects."""
+constraints to blame for it or that rule out what it expects, or an objective that outranks it."""
 
 
 @dataclass(frozen=True, slots=True)

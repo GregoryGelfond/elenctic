@@ -14,7 +14,13 @@ from elenctic.about import Package, Solvers
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
 from elenctic.evidence_view import ask_lines, evidence_lines, warrant_lines, why_lines
-from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked
+from elenctic.explanation import (
+    Contradiction,
+    Explanation,
+    Explanations,
+    Outranked,
+    RuledOut,
+)
 from elenctic.inquiry import Ask
 from elenctic.legend import (
     COPYRIGHT,
@@ -335,6 +341,7 @@ def render_why(  # noqa: PLR0913
     asked: str,
     result: Explanation
     | Outranked
+    | RuledOut
     | Explanations
     | Contradiction
     | Refutation

@@ -7,7 +7,7 @@ import pytest
 from elenctic.cli import main
 from elenctic.contract import Solver
 from elenctic.determination import Range, Truncation
-from elenctic.explanation import Explanation, Outranked, Sense
+from elenctic.explanation import Explanation, Outranked, RuledOut, Sense
 from elenctic.human import render_ask, render_why
 from elenctic.inquiry import WhyExit, why
 from elenctic.legend import Question, sought
@@ -75,8 +75,10 @@ def test_an_atom_another_optimum_has_is_explained_where_it_is_absent(atom: Liter
     assert explained(TIED, atom).roots in {(f"1/{atom}",), (f"1/not {atom}",)}
 
 
-def test_an_atom_no_answer_set_has_is_explained_not_outranked() -> None:
-    assert explained(f"{RANKED} :- b.", B).roots == ("1/not b",)
+def test_an_atom_a_constraint_keeps_from_every_answer_set_is_ruled_out_not_outranked() -> None:
+    found = over_the_optima(f"{RANKED} :- b.", B)
+    assert isinstance(found, RuledOut), found
+    assert [each.rule.text for each in found.constraints] == [":- b."]
 
 
 def test_an_atom_the_program_never_mentions_is_explained_not_outranked() -> None:

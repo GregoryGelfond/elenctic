@@ -8,7 +8,7 @@ from itertools import chain, combinations
 from typing import Final, override
 
 from elenctic.determination import AnswerSet, Range, Refutation, Truncation, WorldView
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Explanation, Outranked, RuledOut
 from elenctic.extension import Extension
 from elenctic.literals import Assumption, Atoms, Literal, Symbol
 from elenctic.patterns import Pattern
@@ -662,7 +662,8 @@ class Warrant:
     over all of them; over the optima, the search having `read` them all shows it. A witness past
     the answer sets a cut search read is not among them: `unreached` names it. `over` and `mode`
     are those the query was answered with. Over the optima, a query of one literal, or its
-    negation, that they do not all give, but a worse answer set does, is `outranked`.
+    negation, that they do not all give, but a worse answer set does, is `outranked`; one no answer
+    set gives, but some would without constraints or choice bounds, is `ruled_out`.
     """
 
     query: Query
@@ -678,6 +679,8 @@ class Warrant:
     """Notes on the query, as an answer has them."""
     outranked: Outranked | None = None
     """How the objective ranks what the query asks below the optimum, if it does."""
+    ruled_out: RuledOut | None = None
+    """The constraints that rule out of every answer set what the query asks, if any do."""
 
     def taken(self) -> tuple[Taken, ...]:
         """Return the witnesses, each with the answer set its derivation holds."""

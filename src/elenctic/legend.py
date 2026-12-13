@@ -43,6 +43,7 @@ from elenctic.explanation import (
     Paid,
     Reason,
     Rule,
+    RuledOut,
     Sense,
     Support,
     TheoryAtom,
@@ -817,13 +818,23 @@ NO_MORE: Final = said((Piece("no more bindings", Role.ASIDE),))
 """The line that ends a query's bindings; Prolog's `false.` there would read as `no`."""
 OUTRANKED: Final = "outranked: the objective ranks it below the optimum"
 BLAMED: Final = "blamed"
+RULED_OUT: Final = "ruled out"
+CUT: Final = "; the search was cut, so they may not be minimal"
+"""The caveat on constraints blamed by a search cut before it could shrink them."""
 
 
 def blaming(contradiction: Contradiction) -> tuple[Phrase, Phrase]:
     """Word why there is no answer set, then that the constraints beneath are to blame."""
-    caveat = "" if contradiction.minimal else "; the search was cut, so they may not be minimal"
+    caveat = "" if contradiction.minimal else CUT
     words = f": these constraints together leave no answer set{caveat}"
     return unfound(contradiction.refutation), said((Piece(BLAMED, Role.ERROR), Piece(words)))
+
+
+def ruling_out(ruled: RuledOut) -> Phrase:
+    """Word what no answer set has, and that without the constraints beneath, one does."""
+    caveat = "" if ruled.minimal else CUT
+    words = f": no answer set has {sought(ruled)}; without these constraints together, one does"
+    return said((Piece(RULED_OUT, Role.ERROR), Piece(words + caveat)))
 
 
 def needs(bounds: Bounds) -> str:
@@ -941,10 +952,10 @@ _CELL: Final = 12
 """The width of a column of the table of costs."""
 
 
-def sought(outranked: Outranked) -> str:
-    """Name what an objective outranks: the literals that must hold, then those that must not."""
-    held = map(str, listed(outranked.literals) or ())
-    lacked = (f"not {each}" for each in listed(outranked.lacking) or ())
+def sought(found: Outranked | RuledOut) -> str:
+    """Name what is outranked, or ruled out: the literals to hold, then those that must not."""
+    held = map(str, listed(found.literals) or ())
+    lacked = (f"not {each}" for each in listed(found.lacking) or ())
     return ", ".join((*held, *lacked))
 
 
