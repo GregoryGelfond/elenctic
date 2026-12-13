@@ -7,7 +7,7 @@ from typing import override
 import pytest
 
 from elenctic.determination import NoAssumptions, Range, These, Truncation
-from elenctic.explanation import Explanation, Outranked
+from elenctic.explanation import Contradiction, Explanation, Outranked
 from elenctic.inquiry import AskExit, WhyExit, ask, why
 from elenctic.literals import Assumption, Function, Literal, Number, Symbol
 from elenctic.patterns import Pattern
@@ -71,7 +71,9 @@ def test_a_fault_in_a_parameter_of_why_or_ask_is_placed_at_the_parameter() -> No
 
 
 def test_why_without_answer_sets_gives_the_refutation() -> None:
-    assert why(Program("a. :- a.", "t.lp"), Literal("a")) == NoAssumptions()
+    blamed = why(Program("a. :- a.", "t.lp"), Literal("a"))
+    assert isinstance(blamed, Contradiction)
+    assert blamed.refutation == NoAssumptions()
     clash = frozenset({Assumption(Literal("a")), Assumption(Literal("a"), holds=False)})
     refuted = why(Program("{ a }.", "t.lp"), Literal("a"), scenario=clash)
     assert isinstance(refuted, These)
@@ -247,7 +249,9 @@ def test_why_names_the_witness_a_cut_search_did_not_reach() -> None:
 
 
 def test_why_of_a_query_without_answer_sets_or_cut_short_gives_no_warrant() -> None:
-    assert why(Program("a. :- a.", "t.lp"), All((Literal("a"),))) == NoAssumptions()
+    blamed = why(Program("a. :- a.", "t.lp"), All((Literal("a"),)))
+    assert isinstance(blamed, Contradiction)
+    assert blamed.refutation == NoAssumptions()
     both = All((Literal("a"), Literal("b")))
     ended = why(Program("{ a; b }.", "t.lp"), both, limits=Limits(max_answer_sets=1))
     assert ended == Ended(Truncation.MAX_ANSWER_SETS)

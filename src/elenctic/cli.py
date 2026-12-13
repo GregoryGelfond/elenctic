@@ -22,7 +22,7 @@ from elenctic.about import VersionExit, package
 from elenctic.check import check
 from elenctic.determination import Range, Refutation, Truncation, option
 from elenctic.engine import common_root, held_root, loaded_libraries, shared_root
-from elenctic.explanation import Explanation, Explanations, Handle, Outranked
+from elenctic.explanation import Contradiction, Explanation, Explanations, Handle, Outranked
 from elenctic.human import (
     Argument,
     Format,
@@ -1221,7 +1221,16 @@ class _Explaining:
         index: int | Index,
         depth: int | Limit,
         expanded: frozenset[Handle] = frozenset(),
-    ) -> Explanation | Outranked | Explanations | Refutation | Ended | Fault | Internal:
+    ) -> (
+        Explanation
+        | Outranked
+        | Explanations
+        | Contradiction
+        | Refutation
+        | Ended
+        | Fault
+        | Internal
+    ):
         """Explain `literal`, or what is shown, in the `index`-th answer set, `depth` deep.
 
         The conditions of the atoms `expanded` names are explained too.
@@ -1294,7 +1303,7 @@ def _warrant(
     limits, interrupt = explaining.searching
     mode = AnswerMode.DEFAULT if arguments.mode is None else arguments.mode
     try:
-        result: Warrant | Refutation | Ended | Fault | Internal = _optioned(
+        result: Warrant | Contradiction | Refutation | Ended | Fault | Internal = _optioned(
             why(
                 program,
                 query,
@@ -1339,7 +1348,7 @@ def _show_warrant(
     arguments: argparse.Namespace,
     presentation: Presentation,
     query: All | Pattern,
-    result: Warrant | Refutation | Ended | Fault | Internal,
+    result: Warrant | Contradiction | Refutation | Ended | Fault | Internal,
     explaining: _Explaining,
 ) -> None:
     """Show `why`'s warrant as `ask`'s answer is shown, or why there is none as `why` shows it."""
@@ -1370,7 +1379,7 @@ def _show_warrant(
 def _chart_warrant(
     source: str,
     query: All | Pattern,
-    result: Warrant | Refutation | Ended,
+    result: Warrant | Contradiction | Refutation | Ended,
     presentation: Presentation,
     form: Format,
 ) -> None:
@@ -1382,7 +1391,7 @@ def _chart_warrant(
     _charted([], render_why(source, queried(query), result, presentation, form=form, spans=False))
 
 
-type _Explained = Explanation | Outranked | Explanations | Refutation | Ended
+type _Explained = Explanation | Outranked | Explanations | Contradiction | Refutation | Ended
 """What `why` finds in an answer set, or in each, or why there is none."""
 
 

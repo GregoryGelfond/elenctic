@@ -12,7 +12,7 @@ from typing import Final, cast
 from elenctic.branches import Branch, Line, grow
 from elenctic.determination import Range, Refutation
 from elenctic.display import legible
-from elenctic.explanation import Explanation, Explanations, Outranked
+from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked
 from elenctic.legend import (
     ASK,
     EVIDENCE,
@@ -23,6 +23,8 @@ from elenctic.legend import (
     Question,
     alone_of,
     answering,
+    blamed,
+    blaming,
     charges,
     cites,
     conjoined,
@@ -204,6 +206,23 @@ def ranking_lines(outranked: Outranked, style: Style, lines_of: Lines) -> list[s
     return [*lines, pen.margin("  |")]
 
 
+def contradiction_lines(
+    contradiction: Contradiction, style: Style, *, spans: bool, own: str
+) -> list[str]:
+    """Write why there is no answer set, and each constraint instance to blame for it.
+
+    Beneath each, the tree of why its body holds where it fires, if an answer set shows it.
+    """
+    pen = _Pen(style)
+    refuted, blame = blaming(contradiction)
+    lines = [pen.line(refuted), pen.margin("  |"), pen.line(blame)]
+    for each in contradiction.constraints:
+        lines += [pen.line(phrase) for phrase in blamed(each)]
+        if each.explanation is not None:
+            lines += [f"    {line}" for line in _tree(pen, each.explanation, spans=spans, own=own)]
+    return lines
+
+
 def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bool) -> list[str]:
     """Write the block that shows a finding's evidence, or nothing if it has none."""
     evidence = finding.evidence
@@ -218,6 +237,8 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
             lines += explanation_lines(evidence, style, spans=spans, own=span.source)
         case Outranked():
             lines += outranked_lines(evidence, style, lines_of, spans=spans, own=span.source)
+        case Contradiction():
+            lines += contradiction_lines(evidence, style, spans=spans, own=span.source)
         case _:
             lines.append(pen.line(unfound(evidence)))
     return [*lines, ""]
@@ -226,7 +247,7 @@ def evidence_lines(finding: Finding, style: Style, lines_of: Lines, *, spans: bo
 def why_lines(  # noqa: PLR0913
     source: str,
     asked: str,
-    result: Explanation | Outranked | Explanations | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Contradiction | Refutation | Ended,
     style: Style,
     lines_of: Lines,
     *,
@@ -250,6 +271,8 @@ def why_lines(  # noqa: PLR0913
                 lines += _answered(each, style, lines_of, spans=spans, own=source, over=over)
             if result.cut is not None:
                 lines += [pen.margin("  |"), pen.line(unfound(Ended(result.cut)))]
+        case Contradiction():
+            lines += contradiction_lines(result, style, spans=spans, own=source)
         case _:
             lines.append(pen.line(unfound(result)))
     return [*lines, ""]

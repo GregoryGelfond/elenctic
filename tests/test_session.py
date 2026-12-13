@@ -31,6 +31,7 @@ from elenctic.explanation import (
     Aggregate,
     Blocked,
     Chosen,
+    Contradiction,
     Counterexample,
     Derived,
     Disjunct,
@@ -213,15 +214,17 @@ def test_a_claim_that_holds_has_no_evidence() -> None:
 
 
 def test_a_failed_expect_sat_has_the_refutation_as_evidence() -> None:
-    report = explained("p. :- p.\n% @expect sat\n")
-    assert failed(report).evidence == NoAssumptions()
+    evidence = failed(explained("p. :- p.\n% @expect sat\n")).evidence
+    assert isinstance(evidence, Contradiction)
+    assert evidence.refutation == NoAssumptions()
 
 
 def test_a_failed_expect_sat_under_assumptions_has_the_clashing_ones() -> None:
     report = explained("{ p; q }. :- p, q.\n% @expect sat assuming { p, q }\n")
     evidence = failed(report).evidence
-    assert isinstance(evidence, These)
-    assert evidence.core == {Assumption(Literal("p")), Assumption(Literal("q"))}
+    assert isinstance(evidence, Contradiction)
+    assert isinstance(evidence.refutation, These)
+    assert evidence.refutation.core == {Assumption(Literal("p")), Assumption(Literal("q"))}
 
 
 def test_a_failed_expect_unsat_has_an_answer_set_and_nothing_to_explain() -> None:
@@ -1670,3 +1673,23 @@ def test_a_literals_probes_stop_at_the_first_answer_set_giving_a_truth(
     *probes, _reach = reads
     assert probes
     assert max(probes) <= 1
+
+
+def test_a_warrant_whose_overturning_search_is_interrupted_has_ended() -> None:
+    interrupt = Interrupt()
+    opened = session(Program("p.\n"), interrupt=interrupt)
+    assert isinstance(opened, Session)
+    answered = opened.answer(Literal("p"))
+    assert isinstance(answered, Answered)
+    interrupt.pull()
+    assert opened.warrant(answered) == Ended(Truncation.INTERRUPTED)
+
+
+def test_a_brave_none_holds_is_warranted_by_the_refutation_of_an_answer_set_holding_it() -> None:
+    opened = session(Program("{ r }.\np :- r.\n:- p.\n"))
+    assert isinstance(opened, Session)
+    answered = opened.answer(Literal("p"), mode=AnswerMode.BRAVE)
+    assert isinstance(answered, Answered)
+    warrant = opened.warrant(answered)
+    assert isinstance(warrant, Warrant)
+    assert warrant.refutation == NoAssumptions()

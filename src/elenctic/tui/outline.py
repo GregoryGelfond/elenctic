@@ -11,7 +11,7 @@ from typing import cast
 
 from elenctic.branches import Line, grow
 from elenctic.determination import Range, Refutation
-from elenctic.explanation import Explanation, Explanations, Outranked
+from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked
 from elenctic.glyphs import Glyphs
 from elenctic.legend import (
     ASK,
@@ -26,6 +26,8 @@ from elenctic.legend import (
     Question,
     alone_of,
     answering,
+    blamed,
+    blaming,
     charges,
     conjoined,
     counterexample,
@@ -213,6 +215,24 @@ def ranking_rows(outranked: Outranked, glyphs: Glyphs, lines_of: Lines) -> list[
     return rows + _payments(ranked, lines_of)
 
 
+def contradicted(
+    contradiction: Contradiction, glyphs: Glyphs, block: int, *, own: str
+) -> list[Row]:
+    """Build the rows of why there is no answer set, and of each constraint instance to blame.
+
+    As the text view's: beneath each, the steps of why its body holds where it fires.
+    """
+    refuted, blame = blaming(contradiction)
+    rows = [Row((), refuted), Row((), blame)]
+    for each in contradiction.constraints:
+        rule, *rest = blamed(each)
+        below = [Row((), phrase) for phrase in rest]
+        if each.explanation is not None:
+            below += steps(each.explanation, glyphs, block, own)
+        rows.append(Row((), rule, children=below))
+    return rows
+
+
 def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> list[Row]:
     """Build the rows of a failed claim's evidence, under a heading naming it; none without any."""
     if finding.evidence is None:
@@ -224,6 +244,8 @@ def evidence(finding: Finding, glyphs: Glyphs, lines_of: Lines, block: int) -> l
             rows += explained(explanation, glyphs, block, own=own, over=None)
         case Outranked() as outranked:
             rows += outranking(outranked, glyphs, lines_of, block, own=own, over=None)
+        case Contradiction() as contradiction:
+            rows += contradicted(contradiction, glyphs, block, own=own)
         case found:
             rows.append(Row((), unfound(found)))
     return rows
@@ -294,7 +316,7 @@ def entry(  # noqa: PLR0913
 
 
 def explaining(
-    result: Explanation | Outranked | Explanations | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Contradiction | Refutation | Ended,
     glyphs: Glyphs,
     lines_of: Lines,
     *,
@@ -314,13 +336,15 @@ def explaining(
                 for row in explaining(each, glyphs, lines_of, own=own, over=over)
             ]
             return rows + ([] if result.cut is None else [Row((), unfound(Ended(result.cut)))])
+        case Contradiction():
+            return contradicted(result, glyphs, 0, own=own)
         case _:
             return [Row((), unfound(result))]
 
 
 def why(  # noqa: PLR0913
     asked: str,
-    result: Explanation | Outranked | Explanations | Refutation | Ended,
+    result: Explanation | Outranked | Explanations | Contradiction | Refutation | Ended,
     glyphs: Glyphs,
     lines_of: Lines,
     *,

@@ -24,8 +24,11 @@ from elenctic.determination import (
 )
 from elenctic.explanation import (
     Aggregate,
+    Blamed,
     Blocked,
+    Bounds,
     Chosen,
+    Contradiction,
     Counterexample,
     Derived,
     Disjunct,
@@ -813,6 +816,49 @@ READ: Final = "read"
 NO_MORE: Final = said((Piece("no more bindings", Role.ASIDE),))
 """The line that ends a query's bindings; Prolog's `false.` there would read as `no`."""
 OUTRANKED: Final = "outranked: the objective ranks it below the optimum"
+BLAMED: Final = "blamed"
+
+
+def blaming(contradiction: Contradiction) -> tuple[Phrase, Phrase]:
+    """Word why there is no answer set, then that the constraints beneath are to blame."""
+    caveat = "" if contradiction.minimal else "; the search was cut, so they may not be minimal"
+    words = f": these constraints together leave no answer set{caveat}"
+    return unfound(contradiction.refutation), said((Piece(BLAMED, Role.ERROR), Piece(words)))
+
+
+def needs(bounds: Bounds) -> str:
+    """Word a choice instance's bounds and how its elements fall short of them, or exceed them.
+
+    "needs 1..1, 0 candidates"; "needs 2..3, only 1 candidate"; "needs ..1, 2 of 3 candidates hold".
+    """
+    lower = "" if bounds.lower is None else str(bounds.lower)
+    upper = "" if bounds.upper is None else str(bounds.upper)
+    count, held = bounds.candidates, bounds.held
+    noun = "candidate" if count == 1 else "candidates"
+    if held is None or count == 0:
+        found = f"{count} {noun}"
+    elif bounds.lower is not None and count < bounds.lower:
+        found = f"only {count} {noun}"
+    else:
+        found = f"{held} of {count} {noun} hold"
+    return f"needs {lower}..{upper}, {found}"
+
+
+FIRES: Final = "its body holds where it fires, without the constraints blamed:"
+UNWITNESSED: Final = "no answer set without the constraints blamed shows it firing"
+
+
+def blamed(each: Blamed) -> tuple[Phrase, ...]:
+    """Word a blamed instance: its rule and binding, its bounds, and whether it is shown firing."""
+    bindings = str(each.substitution) if each.substitution.bindings else ""
+    phrases: list[Phrase] = [written(each.rule, bindings)]
+    if each.bounds is not None:
+        phrases.append((Piece("  "), Piece(needs(each.bounds), Role.EMPHASIS)))
+    shown = UNWITNESSED if each.explanation is None else FIRES
+    phrases.append((Piece("  "), Piece(shown, Role.ASIDE)))
+    return tuple(phrases)
+
+
 COST: Final = "cost"
 OPTIMUM: Final = "optimum"
 

@@ -444,11 +444,12 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | What shows an answer `Session.answer` gave, or one binding's? | `Session.warrant(answered, values, scenario, max_depth=…)` | a `Warrant`: its witnesses, each with its derivation, and for an answer that needs every answer set, over all of them, the `Refutation` of the program kept to those that would overturn it; or `Ended` |
 | Why does an atom hold, or not, in an answer set? | `session(program).explain(literals, counterexample)` | an `Explanation` |
 | And why do the `not` conditions of a step that holds hold? | `Session.expand(explanation, handle)` | the `Explanation` again, at its counterexample and depth, the step's conditions explained too |
-| Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), the `Refutation`, `Ended`, or a `Fault` |
+| Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), the `Contradiction` or `Refutation`, `Ended`, or a `Fault` |
 | The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one |
 | Which are all the answer sets, of all or of the optima? | `Session.counterexamples(scenario, over=range)` | each `Counterexample`, and the `Truncation` that cut the search, if any; the `Refutation`; or `Ended` |
 | What warrants the answer a query comes to, or one binding's? | `why(program, query, values=…, mode=…, max_depth=…)` | a `Warrant`, the `Refutation`, `Ended`, or a `Fault` |
 | What does a query come to over a program's answer sets? | `ask(program, query, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
+| Which constraints leave a scenario no answer set? | `Session.blame(refutation, scenario, max_depth=…)` | a `Contradiction`, or the `Refutation` when no constraint is to blame |
 | How does the objective rank some literals, and the absence of others? | `Session.outrank(literals, scenario, lacking=…, against=…)` | `Outranked`, `Ended`, or `None` |
 | Do two patterns have a common instance? | `mgu(first, second)` | a `Unifier`, or `None` |
 | The same, their variables shared by name? | `unify(first, second)` | a `Substitution`, or `None` |
@@ -575,7 +576,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `why` | warrant the answer a query comes to, or, given an `index`, explain an atom, or the atoms shown, in one answer set of a program, or each, opened as `check` opens it |
 | `Index` | what an index may be besides a number: `EVERY` answer set the search reads |
 | `ask` | answer a query over the answer sets of a program, opened as `check` opens it |
-| `Why` | what `why` comes to: `Explanation \| Outranked \| Explanations \| Warrant \| Refutation \| Ended \| Fault` |
+| `Why` | what `why` comes to: `Explanation \| Outranked \| Explanations \| Warrant \| Contradiction \| Refutation \| Ended \| Fault` |
 | `Ask` | what `ask` comes to: `Answered \| Refutation \| Ended \| Fault` |
 | `WhyExit` | the status `why` exits with, named by `WhyExit.of(result)`; an `Internal` failure is 3 |
 | `AskExit` | the status `ask` exits with, named by `AskExit.of(result)`; an `Internal` failure is 3 |
@@ -608,9 +609,12 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `session` | ground a program for a `Solver` into a `Session`, or a `Fault` saying why not |
 | `Session` | a `Grounded` that can explain what it finds: `counterexample`, `counterexamples`, `answer`, `warrant`, `explain`, `expand`, `outrank`, `evidence` |
 | `evidenced` | a `Report` with the `evidence` of each failed finding, or a `Fault` |
-| `Evidence` | why a claim fails: an `Explanation`, a `Refutation` or an `Outranked` |
+| `Evidence` | why a claim fails: an `Explanation`, a `Refutation`, a `Contradiction` or an `Outranked` |
 | `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, `expanded`, the steps whose conditions are explained too, and `complete` when no node is `Unexpanded` |
 | `Explanations` | the `Explanation` or `Outranked` of `each` answer set the search read, in order, and the `Truncation` that `cut` it, if any |
+| `Contradiction` | no answer set exists, as its `refutation` says, and the `constraints` together are to blame, each a `Blamed`; `minimal` unless the search was cut before it could drop each in turn |
+| `Blamed` | an instance of an integrity constraint or bounded choice to blame: its `rule`, `substitution` and ground `instance`, a choice's `bounds`, and the `explanation` of why its body holds where it fires, in an answer set without the constraints blamed (`None` when none shows it firing) |
+| `Bounds` | a blamed choice instance's `lower` and `upper` bounds (`None` where it sets none), its `candidates` (the elements the grounding has for it) and how many of them are `held` where it fires (`None` with no such answer set) |
 | `Counterexample` | the answer set explained, as a claim fails in it or as asked for: the `index`-th found, of `read` (`None` when the search did not read them all) |
 | `Node` | a `handle`, an `atom`, whether it `holds`, its `Reason`, its `children` by handle, and the `alternatives` an atom that holds also has, each a `Support`, unexpanded |
 | `Support` | a reason an atom holds by: `Fact`, `Derived`, `Chosen` or `Disjunct` |

@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `why` and `explain` blame the integrity constraints and choice bounds that leave a program, or a
+  scenario, no answer set: a `Contradiction` in place of the `Refutation`, naming each ground
+  instance (`Blamed`) of a subset-minimal set, shrunk within the search limits. A choice instance
+  states its `Bounds` and its candidates, as `needs 1..1, 0 candidates` or `needs ..1, 2 of 3
+  candidates hold`; each instance is explained where it fires, without the others blamed.
+  `Session.blame`. `why` still exits 2; `test` does not blame. In the text, `--json` and the TUI.
 - `Session.expand(explanation, handle)` explains the `not` conditions of a step that holds too:
   `not p` as the absence of `p`, `not not p` as its presence, at the same counterexample and depth.
   `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` TUI, `x` on a step.
