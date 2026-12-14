@@ -987,6 +987,10 @@ def _show_run(
     tui.show(shown, style)
 
 
+_UNENCODABLE: Final = "backslashreplace"
+"""How the output streams, and the pager's, write what their encoding cannot hold: escaped."""
+
+
 def _write(rendered: Rendered, presentation: Presentation) -> None:
     """Write a text report: diagnostics, then the report, through a pager if it fills the terminal.
 
@@ -1013,7 +1017,7 @@ def _paged(text: str, pager: Pager) -> bool:
             stdin=subprocess.PIPE,
             env=dict(pager.environment),
             encoding=sys.stdout.encoding or "utf-8",
-            errors="backslashreplace",
+            errors=_UNENCODABLE,
         )
     except OSError:
         return False
@@ -1763,7 +1767,8 @@ class _Nowhere(io.TextIOBase):
 def _reopened() -> None:
     """Give each standard stream the process started without one that is empty or keeps nothing.
 
-    Python leaves a stream it found closed `None`, which nothing here can read or write.
+    Python leaves a stream it found closed `None`, which nothing here can read or write. An output
+    stream escapes what its encoding cannot hold, as the pager's does, so no verdict is lost to it.
     """
     if sys.stdin is None:
         sys.stdin = io.StringIO()
@@ -1771,6 +1776,9 @@ def _reopened() -> None:
         sys.stdout = _Nowhere()
     if sys.stderr is None:
         sys.stderr = _Nowhere()
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors=_UNENCODABLE)
 
 
 def main(argv: Sequence[str] | None = None) -> Outcome:
