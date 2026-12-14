@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import socket
+import subprocess
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -15,6 +16,7 @@ from functools import cache, partial
 from importlib import import_module
 from math import inf
 from pathlib import Path
+from shutil import get_terminal_size
 from types import MappingProxyType
 from typing import Final, override
 
@@ -36,6 +38,7 @@ from elenctic.human import (
     Rendered,
     deprecated,
     internal_error,
+    paged,
     refused,
     render_ask,
     render_run,
@@ -52,11 +55,13 @@ from elenctic.mermaid_view import Drawing, mermaid, of_answer_set, of_run, of_wa
 from elenctic.patterns import Pattern
 from elenctic.presentation import (
     Environment,
+    Pager,
     Presentation,
     Stream,
     Style,
     When,
     interactive,
+    pager_of,
     resolve,
 )
 from elenctic.program import Fault, Locus, Program, regular_text
@@ -241,6 +246,12 @@ def _written(command: argparse.ArgumentParser, written: str, default: str) -> No
     )
     command.add_argument(
         "--json", action="store_true", help=f"write {written} as JSON (same as --format json)"
+    )
+    command.add_argument(
+        "--no-pager",
+        action="store_true",
+        help="write text taller than the terminal all at once, not through a pager "
+        "(`$PAGER`, else `less`)",
     )
 
 
@@ -787,8 +798,10 @@ def _checked(item: _Source | Entry, checking: _Checking) -> Entry | None:
     return _entry(path, checking, named=named, root=root)
 
 
-def _presentation(arguments: argparse.Namespace, environment: Environment) -> Presentation:
-    """Decide once how each stream is written.
+def _presentation(
+    arguments: argparse.Namespace, environment: Environment, pager: Pager | None
+) -> Presentation:
+    """Decide once how each stream is written, and through which pager.
 
     `Stream.of` asks each stream. It governs elenctic's own report and diagnostics; the
     parser's help and usage are its own.
@@ -801,7 +814,14 @@ def _presentation(arguments: argparse.Namespace, environment: Environment) -> Pr
         stderr=Stream.of(sys.stderr),
     )
     shown_only = getattr(arguments, "shown_only", False)
-    return replace(resolved, stdout=replace(resolved.stdout, shown_only=shown_only))
+    paging = not getattr(arguments, "no_pager", False) and interactive(
+        environment, stdin=Stream.of(sys.stdin), stdout=Stream.of(sys.stdout)
+    )
+    return replace(
+        resolved,
+        stdout=replace(resolved.stdout, shown_only=shown_only),
+        paging=pager if paging else None,
+    )
 
 
 @cache
@@ -937,7 +957,7 @@ def _test(arguments: argparse.Namespace, presentation: Presentation, home: Path 
         _show_run(run, arguments, presentation, evidence)
         sys.stderr.write(rendered.stderr)
         return run.exit_code
-    _write(rendered)
+    _write(rendered, presentation)
     return run.exit_code
 
 
@@ -967,9 +987,44 @@ def _show_run(
     tui.show(shown, style)
 
 
-def _write(rendered: Rendered) -> None:
+def _write(rendered: Rendered, presentation: Presentation) -> None:
+    """Write a text report: diagnostics, then the report, through a pager if it fills the screen.
+
+    A paged report is followed by a note on stderr, so that the note stays on the terminal. A
+    pager that cannot start leaves the report to stdout, whole.
+    """
     sys.stderr.write(rendered.stderr)
-    sys.stdout.write(rendered.stdout)
+    pager = presentation.pager_for(rendered.stdout, get_terminal_size())
+    if pager is not None and _paged(rendered.stdout, pager):
+        sys.stderr.write(paged(presentation.stderr))
+    else:
+        sys.stdout.write(rendered.stdout)
+
+
+def _paged(text: str, pager: Pager) -> bool:
+    """Show text through the pager and say whether it ran.
+
+    While it runs, `SIGPIPE` and `SIGINT` are ignored, as git ignores them: quitting the pager
+    early is no signal to die of, nor an error, and `Ctrl-C` is the pager's to take.
+    """
+    try:
+        child = subprocess.Popen(  # noqa: S603
+            pager.command,
+            stdin=subprocess.PIPE,
+            env=dict(pager.environment),
+            encoding=sys.stdout.encoding or "utf-8",
+            errors="backslashreplace",
+        )
+    except OSError:
+        return False
+    ignored = [signal.SIGINT, *([signal.SIGPIPE] if hasattr(signal, "SIGPIPE") else [])]
+    before = {each: signal.signal(each, signal.SIG_IGN) for each in ignored}
+    try:
+        child.communicate(text)
+    finally:
+        for each, handler in before.items():
+            signal.signal(each, handler)
+    return True
 
 
 def _charted(drawings: list[Drawing], rendered: Rendered) -> None:
@@ -998,7 +1053,9 @@ def _refuse[Outcome: IntEnum](
         return outcome
     fault, text = _at_argument(arguments, fault, None)
     source = str(arguments.path)
-    _write(refused(fault, presentation, form=arguments.form, source=source, text=text))
+    _write(
+        refused(fault, presentation, form=arguments.form, source=source, text=text), presentation
+    )
     return outcome
 
 
@@ -1112,7 +1169,9 @@ def _refused_all[Outcome: IntEnum](
         return outcome
     for entry, fault in faults:
         form, text = arguments.form, entry.text
-        _write(refused(fault, presentation, form=form, source=entry.source, text=text))
+        _write(
+            refused(fault, presentation, form=form, source=entry.source, text=text), presentation
+        )
     return outcome
 
 
@@ -1204,7 +1263,7 @@ def _explain(
     written = render_why(
         source, asked, result, presentation, form=form, spans=spans, over=over, text=text
     )
-    _write(written)
+    _write(written, presentation)
     return outcome
 
 
@@ -1377,19 +1436,23 @@ def _show_warrant(
             spans = arguments.spans
             shown = Question(source)
             _write(
-                render_ask(shown, query, result, presentation, form=form, text=text, spans=spans)
+                render_ask(shown, query, result, presentation, form=form, text=text, spans=spans),
+                presentation,
             )
         case Fault():
             fault, given = _at_argument(arguments, result, text)
-            _write(refused(fault, presentation, form=form, source=source, text=given))
+            _write(refused(fault, presentation, form=form, source=source, text=given), presentation)
         case Internal():
-            _write(refused(result, presentation, form=form, source=source, text=text))
+            _write(refused(result, presentation, form=form, source=source, text=text), presentation)
         case _ if interactive:
             unfound = _Found(queried(query), result, lambda _depth, _expanded: result)
             _why_view(arguments, presentation, explaining, unfound)
         case _:
             asked = queried(query)
-            _write(render_why(source, asked, result, presentation, form=form, spans=False))
+            _write(
+                render_why(source, asked, result, presentation, form=form, spans=False),
+                presentation,
+            )
 
 
 def _chart_warrant(
@@ -1514,7 +1577,7 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
     rendered = render_ask(
         question, query, result, presentation, form=form, text=text, unknown=arguments.unknown
     )
-    _write(rendered)
+    _write(rendered, presentation)
     return outcome
 
 
@@ -1721,12 +1784,12 @@ def main(argv: Sequence[str] | None = None) -> Outcome:
         parser.error("the following arguments are required: COMMAND")
     variables = os.environ  # the one place that reads the environment
     environment = Environment.of(variables)
-    presentation = _presentation(arguments, environment)
+    presentation = _presentation(arguments, environment, pager_of(variables))
     command = "version" if arguments.show_version else str(arguments.command)
     if command in FAULTS:
         chosen = _chosen(arguments, presentation, environment)
         if isinstance(chosen, Fault):
-            _write(refused(chosen, presentation))
+            _write(refused(chosen, presentation), presentation)
             return FAULTS[command]
         arguments.view, arguments.form = chosen
     run, failed = _runner(command, arguments, presentation, _home(variables))

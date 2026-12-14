@@ -11,6 +11,7 @@ like a command is written `./why`.
 | `--format text\|json\|tui\|mermaid` | how to write the run: text (default), JSON, the [interactive view](#the-interactive-view), or, for `explain` and `why`, a [Mermaid flowchart](#the-mermaid-view) |
 | `--short` | write each diagnostic on one line, in the gcc form ([diagnostics](#diagnostics)); text only, refused with JSON |
 | `--json` | write the run as JSON (same as `--format json`); refused with `--format text`, `tui` or `mermaid` |
+| `--no-pager` | write text taller than the terminal all at once. On a terminal (stdin and stdout), `test`, `explain`, `why` and `ask` show text taller than the screen through a pager, as git does: `$PAGER`, else `less`, run with `LESS=FRX` unless `LESS` is set; `PAGER=cat` or empty writes directly, and a pager that cannot start leaves the text written whole. A note on stderr follows a paged text. A pipe, a file, `--json`, `--format tui` and `--format mermaid` are never paged |
 | `-V`, `--version` | print the version and exit; stands before the command (below) |
 | `-v`, `--verbose` | list the claims that passed |
 | `--color WHEN` | color the text: `auto` (default), `always` or `never` |
@@ -95,7 +96,7 @@ unless `--format` says otherwise.
 variables, `{ p(X), not q(X) }`; braces and a final full stop optional), over every answer set of
 the program at `PATH`. `elenctic why PATH QUERY` shows what warrants the answer `ask` gives it, or
 one binding's; with `--answer-set K` it explains instead why `QUERY`, one ground literal, holds, or
-not, in the K-th answer set; its leading `not` only says, `--over optimal`, what an optimum that does not hold is ranked against (below). Each takes `--format`, `--short`, `--json`, `--root`,
+not, in the K-th answer set; its leading `not` only says, `--over optimal`, what an optimum that does not hold is ranked against (below). Each takes `--format`, `--short`, `--json`, `--no-pager`, `--root`,
 `--with`, `--allow-python`, `--max-seconds` and `--max-answer-sets` as `test` does, a refused root or `--with` file
 stopping it before it runs, and opens the interactive view as `explain` does; a `PATH` that is a
 directory is a usage error. Each reads the program with the solver its `% @elenctic solver` names,
