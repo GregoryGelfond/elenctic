@@ -132,7 +132,9 @@ apply to every command.
 
 Verdicts, the summary and the blocks `why` and `ask` write go to stdout; diagnostics for sources
 that could not be checked, the reserved-command note and the internal-error line go to stderr. With
-`--json` the whole document is on stdout and is never colored or marked with glyphs.
+`--json` the whole document is on stdout and is never colored or marked with glyphs. A character
+the stream's encoding cannot hold is written escaped, `\u2014` for `—`, as [the pager](#the-pager) writes it; the
+exit status is unchanged.
 
 Color and glyphs are decided for each stream on its own, so `elenctic … > run.txt` leaves stderr
 colored on a terminal. Color, `auto`, is decided in this order; the first rule that applies wins.
@@ -168,7 +170,8 @@ it fills the terminal: as many rows as the terminal has, or more, a wrapped line
 it takes. The pager is the command in `$PAGER`, else `less`. It runs with `LESS=FRX` unless `LESS`
 is set, so `less` quits when the text fits one screen, keeps colors, and leaves the text on the
 screen. `PAGER=cat`, an empty `PAGER`, or a `PAGER` that is not a valid command line writes the text
-directly, as does a pager that cannot start. A pipe, a file, `--json`, `--format tui` and
+directly, as does a pager that cannot start. A character the pager's input encoding cannot hold is
+written escaped, as on stdout ([Output](#output)). A pipe, a file, `--json`, `--format tui` and
 `--format mermaid` are never paged, and `--no-pager` stops paging.
 
 While the pager runs, elenctic ignores `SIGINT` and `SIGPIPE`, as git does: quitting the pager early

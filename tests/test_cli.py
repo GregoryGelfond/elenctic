@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shlex
@@ -2255,6 +2256,19 @@ def test_the_why_ask_helps_with_reads_the_program_as_ask_read_it(
     assert command == (f"elenctic why {case} a --answer-set 1 --with {base} --root {tmp_path}")
     _, explained = run(capsys, *shlex.split(command)[1:])
     assert "  = answer set 1: { a, c }\n" in explained
+
+
+def test_an_ascii_stdout_keeps_the_verdict_and_escapes_what_it_cannot_encode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    written = io.BytesIO()
+    ascii_stdout = io.TextIOWrapper(written, encoding="ascii")
+    monkeypatch.setattr(sys, "stdout", ascii_stdout)
+    path = Path(__file__).parent.parent / "docs" / "examples" / "orders.lp"
+    code = main(["explain", str(path), "--format", "text", "--no-pager"])
+    ascii_stdout.flush()
+    assert code == 1
+    assert "\\u2014" in written.getvalue().decode("ascii")
 
 
 def test_why_claims_no_least_depth_for_an_explanation_with_a_step_it_could_not_explain(
