@@ -167,7 +167,7 @@ aside `3`, italic (substitutions, guards, counts) and reference `2`, dim (a rule
 
 On a terminal (stdin and stdout), `test`, `explain`, `why` and `ask` show text through a pager when
 it fills the terminal: as many rows as the terminal has, or more, a wrapped line counted as the rows
-it takes. The pager is the command in `$PAGER`, else `less`. It runs with `LESS=FRX` unless `LESS`
+it takes, in terminal cells: a wide character two, a combining mark or format character none. The pager is the command in `$PAGER`, else `less`. It runs with `LESS=FRX` unless `LESS`
 is set, so `less` quits when the text fits one screen, keeps colors, and leaves the text on the
 screen. `PAGER=cat`, an empty `PAGER`, or a `PAGER` that is not a valid command line writes the text
 directly, as does a pager that cannot start. A character the pager's input encoding cannot hold is

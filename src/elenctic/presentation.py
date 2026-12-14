@@ -3,6 +3,7 @@
 import os
 import re
 import shlex
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
@@ -120,7 +121,33 @@ _STYLING: Final = re.compile(r"\x1b\[[0-9;]*m")
 
 def _rows(text: str, columns: int) -> int:
     """Count the rows `text` takes on a screen `columns` wide, a long line wrapping onto more."""
-    return sum(max(1, -(-len(_STYLING.sub("", line)) // columns)) for line in text.splitlines())
+    return sum(_wrapped(_STYLING.sub("", line), columns) for line in text.splitlines())
+
+
+def _wrapped(line: str, columns: int) -> int:
+    """Count the rows a line takes as a terminal wraps it: a wide one that does not fit wraps."""
+    rows, used = 1, 0
+    for cells in map(_cells, line):
+        if used + cells > columns:
+            rows, used = rows + 1, 0
+        used += cells
+    return rows
+
+
+_WIDE: Final = frozenset({"W", "F"})
+"""The East Asian widths a terminal gives two cells."""
+_UNSPACED: Final = frozenset({"Mn", "Me", "Cf"})
+"""The categories a terminal gives no cell: marks that combine, and format characters."""
+
+
+def _cells(character: str) -> int:
+    """Count the cells a terminal gives a character: none, one, or two for a wide one.
+
+    An ambiguous width counts one, as a terminal outside East Asian locales shows it.
+    """
+    if unicodedata.category(character) in _UNSPACED:
+        return 0
+    return 2 if unicodedata.east_asian_width(character) in _WIDE else 1
 
 
 PLAIN: Final = Presentation(Style(Color.OFF, Glyphs.PLAIN), Style(Color.OFF, Glyphs.PLAIN))
