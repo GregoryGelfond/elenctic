@@ -30,13 +30,41 @@ class Switch:
     """One pool-free piece of a constraint or a bounded choice, and the variables its switch binds.
 
     `guards` are a choice's bounds, none for a constraint; `piece` is written under a binding to
-    give an instance's text.
+    give an instance's text. Each interval of its body stands as a fresh variable, which `ranges`
+    pairs with the interval it ranges over, last among the `variables`, so that each value is an
+    instance of its own, as clingo grounds it.
     """
 
     rule: Rule
     variables: tuple[str, ...]
     piece: AST
     guards: tuple[Guard, ...] = ()
+    ranges: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(slots=True)
+class _Ranges:
+    """Intervals unfolded into fresh variables, `stem` and a count, and what each ranges over."""
+
+    stem: str
+    unfolded: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+
+    def unfold(self, node: AST) -> AST:
+        """Copy `node`, each interval in it a fresh variable."""
+        return tree.replaced(node, self._variable)
+
+    def _variable(self, node: AST) -> AST | None:
+        if tree.kind(node) is not ASTType.Interval:
+            return None
+        name = f"{self.stem}{len(self.unfolded) + 1}"
+        self.unfolded.append((name, str(node)))
+        (literal,) = tree.children(_rule(f":- {name} = 0."), "body")
+        return tree.child(tree.child(literal, "atom"), "term")
+
+
+def _comparisons(unfolded: Sequence[tuple[str, str]]) -> list[str]:
+    """Write what each fresh variable ranges over, `V = (1..3)`."""
+    return [f"{name} = {interval}" for name, interval in unfolded]
 
 
 @dataclass(slots=True)
@@ -94,21 +122,38 @@ def switch(statements: Sequence[AST], source: Source, reading: Reading) -> Switc
             if guards is None:
                 switching.grounded.append(piece)
             else:
-                _switch(switching, reading, Switch(rule, _variables(piece, reading), piece, guards))
+                _switch(switching, reading, _switch_of(rule, piece, guards, reading))
     return switching
 
 
-def _variables(piece: AST, reading: Reading) -> tuple[str, ...]:
-    return tuple(global_names_in(piece, reading.fresh))
+def _switch_of(rule: Rule, piece: AST, guards: tuple[Guard, ...], reading: Reading) -> Switch:
+    """Name a piece's switch: its variables, then a fresh one for each interval of its body."""
+    ranges = _Ranges(f"{reading.fresh}I")
+    unfolded = copy(piece)
+    unfolded.body = [
+        ranges.unfold(literal) if _plain(literal) else literal
+        for literal in tree.children(piece, "body")
+    ]
+    names = tuple(global_names_in(unfolded, reading.fresh))
+    ranged = tuple(name for name, _ in ranges.unfolded)
+    return Switch(rule, names + ranged, unfolded, guards, tuple(ranges.unfolded))
+
+
+def _plain(literal: AST) -> bool:
+    """Say whether a body literal is an atom or a comparison, whose intervals ground apart."""
+    if tree.kind(literal) is not ASTType.Literal:
+        return False
+    return tree.kind(tree.child(literal, "atom")) in {ASTType.SymbolicAtom, ASTType.Comparison}
 
 
 def _switch(switching: Switching, reading: Reading, switch: Switch) -> None:
     number = len(switching.switches)
     switching.switches.append(switch)
     key = f"{number},{tuple_text(switch.variables)}"
-    body = [str(literal) for literal in tree.children(switch.piece, "body")]
+    ranges = _comparisons(switch.ranges)
+    body = [*map(str, tree.children(switch.piece, "body")), *ranges]
     holds = f"{reading.body}({key})"
-    written = f"{holds} :- {', '.join(body)}." if body else f"{holds}."
+    written = f"{holds} :- {'; '.join(body)}." if body else f"{holds}."
     located = copy(_rule(written))
     located.location = tree.location(switch.piece)
     switching.bodies.append(located)
@@ -120,12 +165,14 @@ def _switch(switching: Switching, reading: Reading, switch: Switch) -> None:
     if not switch.guards:
         switching.grounded.append(_rule(f"{reading.switch}({key},()) :- {holds}."))
         return
-    switching.grounded.append(_unbounded(switch.piece))
+    switching.grounded.append(_unbounded(switch.piece, ranges))
     elements: list[str] = []
     for index, element in enumerate(tree.children(head, "elements")):
-        literal = tree.child(element, "literal")
+        local = _Ranges(f"{reading.fresh}E{index}I")
+        literal = local.unfold(tree.child(element, "literal"))
         counted = _counted(literal, index)
-        condition = [str(literal), *map(str, tree.children(element, "condition"))]
+        given_by = map(str, map(local.unfold, tree.children(element, "condition")))
+        condition = [str(literal), *given_by, *_comparisons(local.unfolded)]
         elements.append(f"{counted} : {', '.join(condition)}")
         given = ", ".join([holds, *condition[1:]])
         switching.grounded.append(_rule(f"{reading.candidate}({key},({counted})) :- {given}."))
@@ -159,12 +206,14 @@ def _rule(text: str) -> AST:
     return parsed(text)[-1]
 
 
-def _unbounded(piece: AST) -> AST:
-    """Copy a bounded choice without its bounds, changed in place, as `tree.renamed` says why."""
-    free, head = copy(piece), copy(tree.child(piece, "head"))
+def _unbounded(piece: AST, ranges: list[str]) -> AST:
+    """Write a bounded choice without its bounds, its body ranging its fresh variables."""
+    head = copy(tree.child(piece, "head"))
     head.left_guard = None
     head.right_guard = None
-    free.head = head
+    body = [*map(str, tree.children(piece, "body")), *ranges]
+    free = copy(_rule(f"{head} :- {'; '.join(body)}." if body else f"{head}."))
+    free.location = tree.location(piece)
     return free
 
 
