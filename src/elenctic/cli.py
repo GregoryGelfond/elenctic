@@ -1407,7 +1407,7 @@ def _warrant(
     if arguments.view is View.JSON:
         sys.stdout.write(_inquiry_json("why", result, outcome, arguments))
     elif arguments.view is View.MERMAID and not isinstance(result, Fault | Internal):
-        _chart_warrant(str(arguments.path), asked, result, presentation, arguments.form)
+        _chart_warrant(arguments, asked, result, presentation)
     else:
         _show_warrant(arguments, presentation, asked, result, explaining)
     return outcome
@@ -1465,19 +1465,20 @@ def _show_warrant(
 
 
 def _chart_warrant(
-    source: str,
+    arguments: argparse.Namespace,
     query: All | Pattern,
     result: Warrant | Contradiction | Refutation | Ended,
     presentation: Presentation,
-    form: Format,
 ) -> None:
     """Chart the derivations of a warrant; any other result has none, and its text goes beside."""
+    source, form = str(arguments.path), arguments.form
     if isinstance(result, Warrant):
         text = render_ask(Question(source), query, result, presentation, form=form)
         _charted(of_warrant(result, source), text)
         return
     _charted(
-        Chart(()), render_why(source, queried(query), result, presentation, form=form, spans=False)
+        Chart(()),
+        render_why(source, queried(query), result, presentation, form=form, spans=arguments.spans),
     )
 
 
