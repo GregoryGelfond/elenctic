@@ -103,6 +103,10 @@ class Reading:
     def candidate(self) -> str:
         return f"{self.prefix}_candidate"
 
+    @property
+    def taken(self) -> str:
+        return f"{self.prefix}_taken"
+
 
 _KEPT: Final = frozenset(
     {ASTType.Program, ASTType.Definition, ASTType.Defined, ASTType.External, ASTType.Script}

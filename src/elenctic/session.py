@@ -540,7 +540,8 @@ class Session(Grounded):
         ]
         held = None
         if atoms is not None:
-            held = sum(1 for each in candidates if each in atoms and each.arguments[2] in atoms)
+            taken = self._instances.reading.taken
+            held = sum(1 for each in candidates if Function(taken, each.arguments) in atoms)
         return Bounds(lower, upper, len(candidates), held)
 
     def _fired(
