@@ -73,6 +73,36 @@ def test_a_choice_whose_upper_bound_is_exceeded_says_how_many_hold() -> None:
     assert needs(each.bounds) == "needs ..1, 2 of 3 candidates hold"
 
 
+def test_a_choice_counts_a_doubly_negated_element_apart_from_its_atom() -> None:
+    found = blamed("2 { a; not not a }.\n:- a.\n")
+    assert sorted(each.rule.span.start.line for each in found.constraints) == [1, 2]
+    (choice,) = [each for each in found.constraints if each.bounds is not None]
+    assert choice.bounds is not None
+    assert choice.bounds.candidates == 2
+
+
+def test_a_choice_counts_an_atom_written_twice_once() -> None:
+    (each,) = blamed("2 { p; p }.\n").constraints
+    assert each.bounds is not None
+    assert (each.bounds.lower, each.bounds.candidates) == (2, 1)
+
+
+def test_a_choice_element_that_cannot_hold_is_still_a_candidate() -> None:
+    (each,) = blamed("2 { not a }.\na.\n").constraints
+    assert each.bounds is not None
+    assert (each.bounds.candidates, each.bounds.held) == (1, 0)
+
+
+def test_a_comparison_in_a_choice_is_counted_and_leaves_other_blame_alone() -> None:
+    assert [each.rule.text for each in blamed("0 { 1 = 1 }.\np.\n:- p.\n").constraints] == [":- p."]
+    (each,) = blamed("2 { 1 = 1 }.\n").constraints
+    assert each.bounds is not None
+    assert (each.bounds.candidates, each.bounds.held) == (1, 1)
+    (each,) = blamed("3 { 1 = 1; 2 = 2 }.\n").constraints
+    assert each.bounds is not None
+    assert (each.bounds.candidates, each.bounds.held) == (2, 2)
+
+
 def test_a_choice_bounded_by_equality_is_bounded_on_both_sides() -> None:
     (each,) = blamed("{ a; b } = 1.\na.\nb.\n").constraints
     assert each.bounds is not None

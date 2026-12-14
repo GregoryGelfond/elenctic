@@ -13,6 +13,7 @@ priority 2, then the fewest instances, at priority 1.
 from collections.abc import Sequence
 from copy import copy
 from dataclasses import dataclass, field
+from typing import Final
 
 from clingo.ast import AST, ASTType
 
@@ -121,19 +122,36 @@ def _switch(switching: Switching, reading: Reading, switch: Switch) -> None:
         return
     switching.grounded.append(_unbounded(switch.piece))
     elements: list[str] = []
-    for element in tree.children(head, "elements"):
+    for index, element in enumerate(tree.children(head, "elements")):
         literal = tree.child(element, "literal")
-        atom = str(tree.child(literal, "atom"))
+        counted = _counted(literal, index)
         condition = [str(literal), *map(str, tree.children(element, "condition"))]
-        elements.append(f"{atom} : {', '.join(condition)}")
-        rest = [holds, *condition[1:]]
-        switching.grounded.append(_rule(f"{reading.candidate}({key},{atom}) :- {', '.join(rest)}."))
+        elements.append(f"{counted} : {', '.join(condition)}")
+        given = ", ".join([holds, *condition[1:]])
+        switching.grounded.append(_rule(f"{reading.candidate}({key},({counted})) :- {given}."))
+        taken = ", ".join([holds, *condition])
+        switching.grounded.append(_rule(f"{reading.taken}({key},({counted})) :- {taken}."))
     terms = {guard.left: _term(head, guard.left) for guard in switch.guards}
     left = "".join(f"{terms[True]} {g.written} " for g in switch.guards if g.left)
     right = "".join(f" {g.written} {terms[False]}" for g in switch.guards if not g.left)
     count = f"{left}#count {{ {'; '.join(elements)} }}{right}"
     switched_on = f"{reading.switch}({key},{guard_terms(head)})"
     switching.grounded.append(_rule(f"{switched_on} :- {holds}, not {count}."))
+
+
+_APART: Final = 3
+"""What a choice element that is no atom is counted under: no sign of an atom, so each apart."""
+
+
+def _counted(literal: AST, index: int) -> str:
+    """Write the tuple a choice element counts as, as clingo does: its sign and atom.
+
+    An element that is no atom, a comparison, counts apart from every other, as in clingo.
+    """
+    atom = tree.child(literal, "atom")
+    if tree.kind(atom) is ASTType.SymbolicAtom:
+        return f"{tree.number(literal, 'sign')},{atom}"
+    return f"{_APART},{index}"
 
 
 def _rule(text: str) -> AST:
