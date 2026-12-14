@@ -1450,7 +1450,9 @@ def _show_warrant(
         case _:
             asked = queried(query)
             _write(
-                render_why(source, asked, result, presentation, form=form, spans=False),
+                render_why(
+                    source, asked, result, presentation, form=form, spans=arguments.spans, text=text
+                ),
                 presentation,
             )
 

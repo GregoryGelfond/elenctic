@@ -2257,6 +2257,14 @@ def test_the_why_ask_helps_with_reads_the_program_as_ask_read_it(
     assert "  = answer set 1: { a, c }\n" in explained
 
 
+def test_why_of_a_query_on_a_program_with_no_answer_set_shows_spans_when_asked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "b.lp", "want(a).\nstay(X) :- want(X).\n:- stay(X).\n")
+    _, out = run(capsys, "why", path, "stay(a)", "--spans")
+    assert f"      │   = {path}:2: stay(X) :- want(X). {{X=a}}" in out.splitlines()
+
+
 def test_why_of_a_query_derives_each_part_in_its_witness_as_deep_as_asked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
