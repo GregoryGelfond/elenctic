@@ -68,6 +68,12 @@ def test_expanding_an_atom_explains_the_absence_of_each_literal_its_rule_negates
     assert expanded.roots == explanation.roots
 
 
+def test_what_an_explanation_expanded_cannot_be_changed() -> None:
+    opened, explanation = _explained(GUARDED, "p")
+    expanded = opened.expand(explanation, "1/p")
+    assert type(expanded.expanded) is frozenset
+
+
 def test_expanding_keeps_what_the_explanation_held_and_its_depth() -> None:
     opened, at = _opened(GUARDED)
     explanation = opened.explain([Literal("p")], at, max_depth=1)

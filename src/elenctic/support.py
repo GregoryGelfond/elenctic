@@ -241,7 +241,7 @@ class _Explainer:
             Minimality.NONE if self._unread_support else Minimality.SHORTEST,
             self._max_depth,
             complete,
-            self._expanded & nodes.keys(),
+            self._expanded.intersection(nodes),
         )
 
     def _handle(self, task: _Task) -> Handle:
