@@ -896,9 +896,12 @@ def corrected_above(each: Blamed) -> tuple[Phrase, ...]:
     return (rule, *rest[:-1], (Piece("  "), Piece(ABOVE, Role.ASIDE)))
 
 
-def instance(each: Blamed) -> tuple[Rule, Substitution]:
-    """Name an instance by its rule and binding, to tell whether it was blamed as well."""
-    return each.rule, each.substitution
+def instance(each: Blamed) -> tuple[Rule, Substitution, str]:
+    """Name an instance by its rule, binding and ground text, to tell whether it was blamed as well.
+
+    The text tells apart the instances of a pool, or an interval, that share a rule and binding.
+    """
+    return each.rule, each.substitution, each.instance
 
 
 def correcting(correction: Correction | None, *, same: bool = False) -> Phrase:
