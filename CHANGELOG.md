@@ -13,8 +13,8 @@ All notable changes are recorded here. The format follows
   output better. `--no-pager` writes it all. Pipes, files, `--json` and the other views are as before.
 - `explain` and `why` take `--shown-only`: the text and interactive views draw only the atoms the
   answer set shows, those beneath a hidden atom in its place, blame and correction witnesses alike;
-  atoms that do not hold, and aggregates, are drawn. `o` toggles it in the interactive view. A view only: the
-  explanation and `--json` are unchanged; `--format mermaid` refuses it.
+  atoms that do not hold, and aggregates, are drawn. `o` toggles it in the interactive view. A view
+  only: the explanation and `--json` are unchanged; `--format mermaid` refuses it.
 - `why` and `explain` blame the integrity constraints and choice bounds that leave a program, or a
   scenario, no answer set: a `Contradiction` in place of the `Refutation`, naming each ground
   instance (`Blamed`) of a subset-minimal set, shrunk within the search limits. A choice instance
@@ -36,7 +36,9 @@ All notable changes are recorded here. The format follows
   another instance explained as blamed keeps its line and points there.
 - `Session.expand(explanation, handle)` explains the `not` conditions of a step that holds too:
   `not p` as the absence of `p`, `not not p` as its presence, at the same counterexample and depth.
-  `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` interactive view, `x` on a step.
+  `Explanation.expanded` and `why(…, expanded=…)` carry the request, the witnesses of a blamed
+  instance included (`Session.blame` and `Session.rule_out` take `expanded`); in the `why`
+  interactive view, `x` on a step.
   The interactive view's footer fits the terminal's width, keeping `?`, Esc and `q`.
 - `why PATH --answer-set K` with no `QUERY` explains the atoms the answer set shows, as `#show`
   selects them; `--answer-set all` explains in every answer set the search reads, a cut search
