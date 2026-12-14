@@ -23,8 +23,9 @@ All notable changes are recorded here. The format follows
   `Session.blame`. `why` still exits 2; `test` does not blame. In the text, `--json` and the interactive view.
 - A literal no answer set has, but some would without integrity constraints or choice bounds, is
   `RuledOut` by the instances blamed, each explained where it fires: in `why`'s warrant
-  (`ruled_out`), in `why --answer-set K` in place of the explanation, and as the evidence of a failed
-  `@brave` claim, or of an optimal claim no answer set meets, in `explain`. Over the optima, one a
+  (`ruled_out`), in `why --answer-set K` in place of the explanation, in `--answer-set all`
+  in place of the explanations when every answer set read fails it, and as the evidence of a
+  failed `@brave` claim, or of an optimal claim no answer set meets, in `explain`. Over the optima, one a
   worse answer set has stays `Outranked`; one the rules alone keep out stays explained. A failed
   `@brave` claim is evidenced by the first literal it lacks that is outranked or ruled out.
   `Session.rule_out`. `why` exits 0. In the text, `--json` and the interactive view.

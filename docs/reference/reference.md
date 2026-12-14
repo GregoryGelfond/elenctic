@@ -120,7 +120,7 @@ and needs no other tag; theory atoms under clingo, and a clingcon theory objecti
 selects them: every atom when the program has no `#show`, none after `#show.` (the text says
 `the answer set shows no atom`); a shown term that is no atom of the answer set, as
 `#show f(1) : a.` shows, is not explained. `--answer-set all` explains in each answer set the
-search reads, in its order; a search cut short by `--max-answer-sets` or `--max-seconds` shows
+search reads, in its order, but a literal every answer set read fails is `ruled out` once, in their place ([Blame and correction](#blame-and-correction)); a search cut short by `--max-answer-sets` or `--max-seconds` shows
 what it read, says what cut it, and exits `ENDED` (1). `0` and negative indices are a usage
 error; `why PATH` with neither `QUERY` nor `--answer-set` is refused (`FAULT`, 2). Text,
 JSON, Mermaid (a subgraph for each answer set) and the interactive view show the same.
@@ -490,12 +490,12 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | Why does an atom hold, or not, in an answer set? | `session(program).explain(literals, counterexample)` | an `Explanation` |
 | And why do the `not` conditions of a step that holds hold? | `Session.expand(explanation, handle)` | the `Explanation` again, at its counterexample and depth, the step's conditions explained too |
 | Why does an atom, or its negation `Not(atom)`, hold, or not, in the k-th answer set? | `why(program, atom, index=k, scenario=…, over=…)` | an `Explanation`, an `Outranked` (`over=Range.OPTIMAL`), a `RuledOut` when constraints keep the literal from every answer set, the `Contradiction` or `Refutation`, `Ended`, or a `Fault` |
-| The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one |
+| The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one, or the `RuledOut` of a literal every answer set read fails |
 | Which are all the answer sets, of all or of the optima? | `Session.counterexamples(scenario, over=range)` | each `Counterexample`, and the `Truncation` that cut the search, if any; the `Refutation`; or `Ended` |
 | What warrants the answer a query comes to, or one binding's? | `why(program, query, values=…, mode=…, max_depth=…)` | a `Warrant`, the `Refutation`, `Ended`, or a `Fault` |
 | What does a query come to over a program's answer sets? | `ask(program, query, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
-| Which constraints leave a scenario no answer set? | `Session.blame(refutation, scenario, max_depth=…)` | a `Contradiction`, or the `Refutation` when no constraint is to blame |
-| Which constraints keep some literals, and the absence of others, from every answer set? | `Session.rule_out(literals, scenario, lacking=…, max_depth=…)` | `RuledOut`, `Ended`, or `None` when some answer set is so, or none would be without every constraint and choice bound |
+| Which constraints leave a scenario no answer set? | `Session.blame(refutation, scenario, max_depth=…, expanded=…)` | a `Contradiction`, or the `Refutation` when no constraint is to blame |
+| Which constraints keep some literals, and the absence of others, from every answer set? | `Session.rule_out(literals, scenario, lacking=…, max_depth=…, expanded=…)` | `RuledOut`, `Ended`, or `None` when some answer set is so, or none would be without every constraint and choice bound |
 | How does the objective rank some literals, and the absence of others? | `Session.outrank(literals, scenario, lacking=…, against=…)` | `Outranked`, `Ended`, or `None` |
 | Do two patterns have a common instance? | `mgu(first, second)` | a `Unifier`, or `None` |
 | The same, their variables shared by name? | `unify(first, second)` | a `Substitution`, or `None` |

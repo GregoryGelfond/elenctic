@@ -7,10 +7,10 @@ import pytest
 from elenctic.check import check
 from elenctic.determination import Range, Refutation
 from elenctic.evidence_view import why_lines
-from elenctic.explanation import Contradiction, Explanation, Outranked, RuledOut
+from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked, RuledOut
 from elenctic.glyphs import Glyphs
 from elenctic.human import render_ask
-from elenctic.inquiry import WhyExit, why
+from elenctic.inquiry import Index, WhyExit, why
 from elenctic.json_view import inquiry_json
 from elenctic.legend import Question
 from elenctic.literals import Assumption, Literal
@@ -85,6 +85,18 @@ def test_an_atom_ruled_out_in_one_answer_set_asked_for_is_ruled_out() -> None:
     found = why(Program("{ a }.\n:- a.\n"), A, index=1)
     assert isinstance(found, RuledOut)
     assert WhyExit.of(found) is WhyExit.EXPLAINED
+
+
+def test_an_atom_ruled_out_of_every_answer_set_asked_for_is_ruled_out() -> None:
+    found = why(Program("{ a }.\nb.\n:- a.\n"), A, index=Index.EVERY)
+    assert isinstance(found, RuledOut)
+    assert WhyExit.of(found) is WhyExit.EXPLAINED
+
+
+def test_every_answer_set_is_explained_when_some_has_the_atom_asked_for() -> None:
+    found = why(Program("{ a }.\n"), Not(A), index=Index.EVERY)
+    assert isinstance(found, Explanations)
+    assert len(found.each) == 2
 
 
 def test_an_atom_absent_from_one_answer_set_but_held_in_another_is_explained() -> None:
