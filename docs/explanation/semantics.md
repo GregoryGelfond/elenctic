@@ -142,7 +142,7 @@ alike. A difference between two views is a fault in a view, not in what was foun
 `#show` does not select and draws what lies beneath them in their place, so a tree that runs
 through helper predicates reads in the vocabulary the program shows. The explanation and its
 JSON are the same with it and without it. An atom that does not hold is drawn whether it is shown
-or not, and so is a root. Mermaid refuses the filter, as it draws every atom.
+or not, and so are a root and an aggregate. Mermaid refuses the filter, as it draws every atom.
 
 **The interactive view is the preferred reader of a tree.** A run can write several trees, one for
 each failed claim or witness, and one tree can run past the screen. The interactive view folds

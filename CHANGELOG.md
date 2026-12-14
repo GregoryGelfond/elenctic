@@ -13,7 +13,7 @@ All notable changes are recorded here. The format follows
   output better. `--no-pager` writes it all. Pipes, files, `--json` and the other views are as before.
 - `explain` and `why` take `--shown-only`: the text and interactive views draw only the atoms the
   answer set shows, those beneath a hidden atom in its place, blame and correction witnesses alike;
-  atoms that do not hold are drawn. `o` toggles it in the interactive view. A view only: the
+  atoms that do not hold, and aggregates, are drawn. `o` toggles it in the interactive view. A view only: the
   explanation and `--json` are unchanged; `--format mermaid` refuses it.
 - `why` and `explain` blame the integrity constraints and choice bounds that leave a program, or a
   scenario, no answer set: a `Contradiction` in place of the `Refutation`, naming each ground

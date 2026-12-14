@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final
 
-from elenctic.explanation import Explanation, Handle, Node, Support
+from elenctic.explanation import Aggregate, Explanation, Extremum, Handle, Node, Support
 
 ALTERNATIVES_SHOWN: Final = 5
 """How many of an atom's alternatives a tree draws; `More` stands for the rest."""
@@ -75,23 +75,32 @@ def _children(node: Node) -> tuple[Handle, ...]:
     return node.children
 
 
+def _hidden(explanation: Explanation) -> set[Handle]:
+    """Find the nodes `shown_beneath` hides: atoms that hold, unshown, not roots nor aggregates."""
+    shown = {str(literal) for literal in explanation.counterexample.answer_set.shown}
+    roots = set(explanation.roots)
+    return {
+        node.handle
+        for node in explanation.nodes
+        if node.holds
+        and node.atom not in shown
+        and node.handle not in roots
+        and not isinstance(node.reason, Aggregate | Extremum)
+    }
+
+
 def shown_beneath(explanation: Explanation) -> Beneath:
     """Say what is drawn beneath a node when only the atoms the answer set shows are drawn.
 
     An atom that holds and is not shown is hidden, unless it is a root: what is drawn beneath it
     is drawn in its place, so a chain of support stays connected, and a hidden atom with nothing
     shown beneath it is left out. An atom that does not hold is no atom of the answer set, which
-    `#show` says nothing of, so it is drawn. Hidden atoms hold, and presence is well founded, so
-    no hidden atom lies beneath itself.
+    `#show` says nothing of, so it is drawn; so is an aggregate's value, which is no atom at all.
+    Hidden atoms hold, and presence is well founded through atoms, so no hidden atom lies beneath
+    itself without an aggregate between, which is drawn.
     """
     nodes = {node.handle: node for node in explanation.nodes}
-    shown = {str(literal) for literal in explanation.counterexample.answer_set.shown}
-    roots = set(explanation.roots)
-    hidden = {
-        node.handle
-        for node in explanation.nodes
-        if node.holds and node.atom not in shown and node.handle not in roots
-    }
+    hidden = _hidden(explanation)
     lifted: dict[Handle, tuple[Handle, ...]] = {}
 
     def beneath(node: Node) -> tuple[Handle, ...]:
