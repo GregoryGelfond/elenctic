@@ -403,6 +403,15 @@ def deprecated(old: str, new: str, style: Style) -> str:
     return f"{severity}: `{old}` is deprecated and removed in 2.0; write `{new}`\n"
 
 
+def paged(style: Style) -> str:
+    """Write the note that a long text went through a pager, and what else shows it."""
+    severity = paint(style.color, SEVERITY_ROLES[Severity.NOTE], Severity.NOTE.value)
+    return (
+        f"{severity}: paged long output; `--format tui` (`elenctic[tui]`) browses it better, "
+        "`--no-pager` writes it all\n"
+    )
+
+
 def internal_error(error: Exception | Internal, style: Style) -> str:
     """Write the one line for a failure of elenctic itself."""
     if isinstance(error, Internal):

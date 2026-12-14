@@ -1,5 +1,8 @@
 """How output looks: color and glyphs, decided once per stream from flags and environment."""
 
+import os
+import re
+import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum, auto
@@ -76,11 +79,48 @@ class Style:
 
 
 @dataclass(frozen=True, slots=True)
+class Pager:
+    """A program that shows text a screen at a time, run as git runs its pager."""
+
+    command: tuple[str, ...]
+    environment: Mapping[str, str]
+    """What it runs with: the environment, and `LESS=FRX` unless `LESS` is set, so that `less` quits
+    on one screen, keeps colors and leaves the text on screen."""
+
+
+def pager_of(variables: Mapping[str, str]) -> Pager | None:
+    """Name the pager the environment asks for: `PAGER`, else `less`; none for `cat` or nothing."""
+    try:
+        command = tuple(shlex.split(variables.get("PAGER", "less")))
+    except ValueError:
+        return None
+    if command in {(), ("cat",)}:
+        return None
+    return Pager(command, {"LESS": "FRX", **variables})
+
+
+@dataclass(frozen=True, slots=True)
 class Presentation:
     """How both streams are written. Resolved once; a renderer reads nothing but this."""
 
     stdout: Style
     stderr: Style
+    paging: Pager | None = None
+    """The pager that text taller than the screen goes through: stdin and stdout are terminals,
+    and `--no-pager` is not given."""
+
+    def pager_for(self, text: str, screen: os.terminal_size) -> Pager | None:
+        """Name the pager `text` goes through: it fills `screen`, leaving no row for the prompt."""
+        return self.paging if _rows(text, screen.columns) >= screen.lines else None
+
+
+_STYLING: Final = re.compile(r"\x1b\[[0-9;]*m")
+"""A styling escape sequence, the only kind `paint` writes."""
+
+
+def _rows(text: str, columns: int) -> int:
+    """Count the rows `text` takes on a screen `columns` wide, a long line wrapping onto more."""
+    return sum(max(1, -(-len(_STYLING.sub("", line)) // columns)) for line in text.splitlines())
 
 
 PLAIN: Final = Presentation(Style(Color.OFF, Glyphs.PLAIN), Style(Color.OFF, Glyphs.PLAIN))

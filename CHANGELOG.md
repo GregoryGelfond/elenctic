@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `test`, `explain`, `why` and `ask` show text taller than the terminal through a pager, as git
+  does, when stdin and stdout are terminals: `$PAGER`, else `less`, with `LESS=FRX` unless `LESS` is
+  set; `PAGER=cat` or empty writes directly. A note on stderr says that `--format tui` browses long
+  output better. `--no-pager` writes it all. Pipes, files, `--json` and the other views are as before.
 - `explain` and `why` take `--shown-only`: the text and interactive views draw only the atoms the
   answer set shows, those beneath a hidden atom in its place, blame and correction witnesses alike;
   atoms that do not hold are drawn. `o` toggles it in the interactive view. A view only: the
