@@ -151,7 +151,8 @@ evidence comes in. Text is for pipes, CI logs, and copying a tree into a report.
 text unless asked.
 
 **A program with no answer set is explained by its constraints.** Blame names the ground
-instances of integrity constraints and choice bounds that together leave no answer set. The set
+instances of integrity constraints and choice bounds that together leave no answer set, within the
+limits the [reference](../reference/reference.md#blame-and-correction) states. The set
 is minimal unless the search was cut before it could drop each instance in turn, and the text says
 so. A literal that no answer set has, though some would without constraints, is ruled out by
 instances found the same way. Each instance is explained where it fires, in an answer set without
