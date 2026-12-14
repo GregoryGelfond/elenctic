@@ -853,7 +853,7 @@ def needs(bounds: Bounds) -> str:
     noun = "candidate" if count == 1 else "candidates"
     if held is None or count == 0:
         found = f"{count} {noun}"
-    elif bounds.lower is not None and count < bounds.lower:
+    elif isinstance(bounds.lower, int) and count < bounds.lower:
         found = f"only {count} {noun}"
     else:
         found = f"{held} of {count} {noun} hold"
