@@ -75,7 +75,8 @@ All notable changes are recorded here. The format follows
   node for each atom or rule instance however many reasons it serves, an alternative's arrow
   dotted: one explanation is the chart, several (a warrant's witnesses, the failed claims of
   `explain`) are its subgraphs. A result with none to draw is an empty chart, and its text goes to
-  stderr. `test` and `ask` refuse it.
+  stderr; beside a chart, one line on stderr notices each result left out (`not drawn: …`). `test`
+  and `ask` refuse it.
 
 ### Changed
 - An atom that holds rests on its shallowest derivation, no longer on its first written, and the

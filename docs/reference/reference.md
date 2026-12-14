@@ -295,8 +295,11 @@ hexagon; each kind has a class, an alternative's arrow is dotted and its node da
 explanation is the chart; several (a warrant's witnesses, the failed claims of `explain`) are
 subgraphs, titled by the answer they take or the claim, with their nodes named `s1n0`, `s2n0`.
 Nothing to draw (a refutation, a search cut short, a run that failed no claim) is an empty
-`flowchart TD`, and the text view, which says why, goes to stderr. The exit status is the
-command's own. `test` and `ask` refuse it (`FAULT`, 2), as does `--json` beside it.
+`flowchart TD`, and the text view, which says why, goes to stderr. Beside a chart, a line on
+stderr notices each result left out, as `not drawn: TITLE: KIND`: a failed claim whose evidence is
+blamed, ruled out, a refutation or none (`no evidence`); what outranks (`outranked`) or rules out
+(`ruled out`) a warrant's query; and a search cut short, worded as the text view words it
+(`search ended: …`, after `no optimum proven: ` when the optimum was not proven). The exit status is the command's own. `test` and `ask` refuse it (`FAULT`, 2), as does `--json` beside it.
 
 ### The interactive view
 
