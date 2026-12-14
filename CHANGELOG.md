@@ -90,6 +90,8 @@ All notable changes are recorded here. The format follows
 - Weak constraints that share a priority, weight and terms are one payment, as clingo counts
   them: an outranked result lists the first written once, and none that both sides pay.
 - A weak constraint of a negative weight, or a `#maximize`, is no longer written `+-3` or `--3`.
+- A program's own `#project` no longer decides which answer sets a claim reads: `@count`,
+  `@answer-set` and the consequences are taken over the distinct answer sets `#show` gives.
 
 ## [1.1.1] - 2026-12-11
 

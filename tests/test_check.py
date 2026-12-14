@@ -68,6 +68,15 @@ def test_the_count_is_of_distinct_shown_answer_sets() -> None:
     assert verdicts("{a}. b.\n% @expect sat\n% @count 2") == [P, P]
 
 
+def test_an_explicit_project_leaves_the_shown_answer_sets_as_they_are() -> None:
+    text = "{a; b}.\n#project a/0.\n#show b/0.\n% @expect sat\n"
+    claims = "% @count 2\n% @answer-set { b }\n% @brave { b }\n"
+    assert verdicts(text + claims) == [P, P, P, P]
+    assert verdicts(text + "% @count 1\n") == [P, F]
+    optimal = "{a; b}.\n#project a/0.\n#show b/0.\n#minimize { 1: a }.\n% @expect sat\n"
+    assert verdicts(optimal + "% @count optimal 2\n") == [P, P]
+
+
 def test_expecting_unsat_passes_only_without_an_answer_set() -> None:
     assert verdicts("p. :- p.\n% @expect unsat\n% @count 0") == [P, P]
     assert verdicts("p.\n% @expect unsat") == [F]
