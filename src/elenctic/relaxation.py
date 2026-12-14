@@ -203,7 +203,7 @@ def _read_weak(reading: Reading, rule: Rule, statement: AST) -> None:
     reading.weak.append(Weak(rule, variables, _maximized(statement)))
     weight, priority = tree.child(statement, "weight"), tree.child(statement, "priority")
     terms = tuple_text(str(term) for term in tree.children(statement, "terms"))
-    body = ", ".join(str(literal) for literal in tree.children(statement, "body"))
+    body = "; ".join(str(literal) for literal in tree.children(statement, "body"))
     head = f"{reading.paid}({number},{tuple_text(variables)},{weight},{priority},{terms})"
     reading.solving.append(f"{head} :- {body}." if body else f"{head}.")
 
