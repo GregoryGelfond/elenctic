@@ -122,7 +122,7 @@ class Grounded:
         section = _solve_section(self._control)
         section.models = "0"
         section.enum_mode, section.opt_mode = plan.modes
-        section.project = "auto" if plan.project else "no"
+        section.project = "show" if plan.project else "no"
 
         def read(answer_set: ClingoModel) -> Seen:
             return self._seen(answer_set, plan.keep)
