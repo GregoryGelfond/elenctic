@@ -266,7 +266,9 @@ names).
 A program, or a scenario, with no answer set is explained by the integrity constraints and choice
 bounds that leave it none; a literal no answer set has, though some would without constraints, by
 the ones that rule it out. Both are lists of ground instances, each with the tree of why its body
-holds where it fires. [`blame.lp` and `ruled-out.lp`](examples.md) show each.
+holds where it fires. [`blame.lp` and `ruled-out.lp`](examples.md) show each. Constraints over
+theory atoms, and choices bounded by `!=`, are never blamed: where only they are to blame, the
+refutation stands alone.
 
 | Line | Says |
 |---|---|
