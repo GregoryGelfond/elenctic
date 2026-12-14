@@ -133,7 +133,9 @@ says what each shape means.
 `elenctic ask PATH QUERY` answers `yes`, `no` or `unknown` and names the answer sets that show
 it. `elenctic why PATH QUERY` adds the derivation in each. To explain one literal in one answer
 set, add `--answer-set K`. To explain every atom the answer set shows, leave out `QUERY`; with
-`--answer-set all` that is done in each answer set. [The examples](../reference/examples.md) show
+`--answer-set all` that is done in each answer set. A literal that every answer set read fails is
+[ruled out](../reference/reference.md#blame-and-correction) once, in place of the explanations.
+[The examples](../reference/examples.md) show
 `absent.lp` asked and explained.
 
 ## Read the optimum from the library

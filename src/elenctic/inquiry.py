@@ -265,11 +265,8 @@ def _in_one(
         if found is None:
             return _past(session_, at, scenario, over)
         return _blamed(session_, found, scenario, reach)
-    if signed is not None and (signed[0] in found.answer_set.atoms) is not signed[1]:
-        held, lacking = _sides(signed)
-        ruled = session_.rule_out(
-            held, scenario, lacking=lacking, max_depth=reach.max_depth, expanded=reach.expanded
-        )
+    if signed is not None and _fails(signed, found):
+        ruled = _ruled_out(session_, signed, scenario, reach)
         if ruled is not None:
             return ruled
     return _in(session_, signed, found, searched, reach)
@@ -281,17 +278,39 @@ def _in_each(
     scenario: Scenario,
     over: Range,
     reach: _Reach,
-) -> Explanations | Contradiction | Refutation | Ended:
-    """Explain the literal, or what each shows, in every answer set the search reads."""
+) -> Explanations | RuledOut | Contradiction | Refutation | Ended:
+    """Explain the literal, or what each shows, in every answer set the search reads.
+
+    A literal each fails that constraints rule out of every answer set is ruled out instead.
+    """
     read = session_.counterexamples(scenario, over=over)
     if not isinstance(read, tuple):
         return _blamed(session_, read, scenario, reach)
     found, cut = read
+    if signed is not None and all(_fails(signed, one) for one in found):
+        ruled = _ruled_out(session_, signed, scenario, reach)
+        if ruled is not None:
+            return ruled
     each = [_in(session_, signed, one, (scenario, over), reach) for one in found]
     ended = next((one for one in each if isinstance(one, Ended)), None)
     if ended is not None:
         return ended
     return Explanations(tuple(one for one in each if not isinstance(one, Ended)), cut)
+
+
+def _fails(signed: tuple[Literal, bool], found: Counterexample) -> bool:
+    """Say whether the answer set `found` fails the signed literal."""
+    return (signed[0] in found.answer_set.atoms) is not signed[1]
+
+
+def _ruled_out(
+    session_: Session, signed: tuple[Literal, bool], scenario: Scenario, reach: _Reach
+) -> RuledOut | Ended | None:
+    """Rule the signed literal out of every answer set, if constraints keep it out."""
+    held, lacking = _sides(signed)
+    return session_.rule_out(
+        held, scenario, lacking=lacking, max_depth=reach.max_depth, expanded=reach.expanded
+    )
 
 
 def _in(
@@ -335,8 +354,8 @@ def _in_an_optimum(
     reach: _Reach,
 ) -> Explanation | Outranked | Ended:
     """Explain the literal in the optimum `found`; where it fails it, how it is outranked."""
-    atom, holds = signed
-    if (atom in found.answer_set.atoms) is not holds:
+    atom, _ = signed
+    if _fails(signed, found):
         held, lacking = _sides(signed)
         ranked = session_.outrank(
             held, scenario, lacking=lacking, against=found, max_depth=reach.max_depth
