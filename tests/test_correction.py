@@ -267,6 +267,14 @@ def test_a_correction_instance_explained_as_blamed_keeps_its_line_and_not_its_tr
     assert part.count("explained above") == 1
 
 
+def test_each_instance_of_a_pool_is_explained_above_only_if_it_was_explained_as_blamed() -> None:
+    found = contradiction("p(1;2).\n:- p(1;2).\n")
+    part = correction_part(shown(found))
+    assert part.count("= t.lp:") == 2
+    assert part.count("without the constraints dropped:") == 1
+    assert part.count("explained above") == 1
+
+
 RULED_PARTIAL = "{ a }.\nb.\n:- a, b.\n:- a.\n"
 
 

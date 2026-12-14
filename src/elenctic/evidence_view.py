@@ -249,7 +249,7 @@ def ruled_out_lines(ruled: RuledOut, style: Style, *, spans: bool, own: str) -> 
 
 
 def same_instances(left: tuple[Blamed, ...], right: tuple[Blamed, ...]) -> bool:
-    """Say whether two lists name the same instances, each by its rule and binding."""
+    """Say whether two lists name the same instances, each by its rule, binding and text."""
     unmatched = [instance(each) for each in right]
     for each in map(instance, left):
         if each not in unmatched:
