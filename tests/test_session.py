@@ -598,6 +598,13 @@ def test_a_weak_constraint_whose_weight_is_not_a_number_is_paid_by_no_answer_set
     assert [paid.rule.text for paid in ranked.assuming_only] == [":~ p. [1@1]"]
 
 
+def test_a_literal_after_a_conditional_one_stays_in_the_body_of_its_weak_constraint() -> None:
+    text = "1 { a; b } 1. t. :~ a : t; b. [5@1] :~ a. [1@1]"
+    ranked = opened(text).outrank(frozenset({Literal("a")}))
+    assert isinstance(ranked, Outranked)
+    assert [paid.rule.text for paid in ranked.assuming_only] == [":~ a. [1@1]"]
+
+
 def test_the_weak_constraints_paid_differently_are_listed_highest_priority_first() -> None:
     text = "{ p }. :~ p. [1@1] :~ p. [1@3]"
     ranked = opened(text).outrank(frozenset({Literal("p")}))

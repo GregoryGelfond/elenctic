@@ -101,6 +101,9 @@ All notable changes are recorded here. The format follows
   (`\u2014`) rather than ending in an internal error (3) that hid the verdict.
 - An explanation with a step it could not explain no longer notes that its support is sound and
   of least depth.
+- A literal after a conditional one in a weak constraint's body is no longer read into that
+  conditional literal's condition: an outranked result no longer lists a weak constraint that
+  neither answer set pays.
 
 ## [1.1.1] - 2026-12-11
 
