@@ -252,7 +252,7 @@ share a priority, weight and terms count once, as clingo counts them, and are qu
 first is written. An atom that holds by other rule instances too, each by a derivation that does
 not rest on the atom, draws each as a line of its own beneath its reasons, `also: p :- b.` with the words its support would
 have (`line 3`, `fact, line 1`, `chosen, line 4 (1 chosen)`), and not expanded. Up to five are drawn;
-then `and N more alternatives` stands for the rest, which `--json` still lists. A refuted `@expect sat` shows its refutation. A search cut short shows what ended it. The block ends with
+then `and N more alternatives` stands for the rest, which `--json` still lists. A refuted `@expect sat` shows its refutation, and the constraints to blame for it when some are ([Blame and correction](#blame-and-correction)). A search cut short shows what ended it. The block ends with
 `= note: support is sound and of least depth`. With `--icons` each line starts with a Nerd Font 3.5.1
 glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen, not chosen),
 `fa-code_fork` (a disjunct),
@@ -390,7 +390,7 @@ values are fixed. `elenctic test`, `elenctic explain` (and the refusal of a rese
 
 | Name | Value | Meaning |
 |---|---|---|
-| `EXPLAINED` / `ANSWERED` | 0 | the atom was explained, or outranked, or the answer warranted / the query was answered |
+| `EXPLAINED` / `ANSWERED` | 0 | the atom was explained, outranked or ruled out, or the answer warranted / the query was answered |
 | `ENDED` | 1 | the search ended before it reached the answer set, or read them all |
 | `FAULT` | 2 | the program or an argument was refused, there is no answer set `K`, or none at all (the refutation is shown) |
 | `INTERNAL_ERROR` | 3 | elenctic itself failed; one line on stderr |

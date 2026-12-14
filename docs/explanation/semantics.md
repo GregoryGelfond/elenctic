@@ -77,7 +77,7 @@ of its own and picks the answer set it fails in: for `@cautious`, the first with
 `@brave`, the first, and the literals the solver's brave consequences lack; for `@query yes`, the
 first where the query is false, else the first where it is unknown, and the reverse for `@query no`.
 Its roots are the literals that make it fail there: those absent, or the contrary that holds. A
-failed `@expect sat` has its refutation as evidence, and a failed `@expect unsat` its first answer
+failed `@expect sat` has its refutation as evidence, with the constraints to blame for it when some are, and a failed `@expect unsat` its first answer
 set, with nothing to explain. For `@cautious`, `@brave` and `@expect unsat` the search stops at that
 answer set, so its name gives no count: `answer set 1`, not `answer set 1 of 7`. Claims about counts, witnesses, assignments, costs and bindings have no evidence, and
 neither has an undecided claim. `test` computes none, so it is as fast as it was.
