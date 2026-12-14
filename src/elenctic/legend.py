@@ -756,9 +756,11 @@ def stopped(max_depth: int | Limit) -> str:
 def guaranteed(explanation: Explanation) -> list[Phrase]:
     """Word the notes on an explanation: what its support guarantees, and where its branches stop.
 
-    One that shows no support, as for `@expect unsat`, guarantees nothing of it.
+    One that shows no support, as for `@expect unsat`, guarantees nothing of it, nor one with a
+    step it could not explain.
     """
-    notes = [GUARANTEE[explanation.minimality]] if explanation.nodes else []
+    unexplained = any(isinstance(each.reason, Unexplained) for each in explanation.nodes)
+    notes = [GUARANTEE[explanation.minimality]] if explanation.nodes and not unexplained else []
     return [
         noted(each)
         for each in notes + ([] if explanation.complete else [stopped(explanation.max_depth)])

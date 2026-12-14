@@ -97,6 +97,8 @@ All notable changes are recorded here. The format follows
 - A weak constraint of a negative weight, or a `#maximize`, is no longer written `+-3` or `--3`.
 - A program's own `#project` no longer decides which answer sets a claim reads: `@count`,
   `@answer-set` and the consequences are taken over the distinct answer sets `#show` gives.
+- An explanation with a step it could not explain no longer notes that its support is sound and
+  of least depth.
 
 ## [1.1.1] - 2026-12-11
 
