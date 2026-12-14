@@ -104,6 +104,10 @@ ONE_BINDING: Final = "a query with variables is warranted one binding at a time"
 """Why a query with variables is not warranted as a whole."""
 
 
+type _Reach = tuple[int | Limit, frozenset[Handle]]
+"""How deep a blamed instance is explained, and the atoms whose conditions are explained too."""
+
+
 @dataclass(slots=True)
 class _Prepared:
     """What reading the program found, kept from grounding for the session to explain with."""
@@ -365,6 +369,7 @@ class Session(Grounded):
         scenario: Scenario = frozenset(),
         *,
         max_depth: int | Limit = Limit.UNBOUNDED,
+        expanded: frozenset[Handle] = frozenset(),
     ) -> Contradiction | Refutation:
         """Name the constraint and choice-bound instances that, together, leave no answer set.
 
@@ -372,12 +377,13 @@ class Session(Grounded):
         constraint is to blame: the rules, the theory, or the scenario alone leave none. The
         instances are shrunk one at a time within the session's limits; the blame is `minimal`
         unless they cut it short. Each is explained, `max_depth` absences deep, where it fires in an
-        answer set of the program without them, or, if it has none, without any switch at all.
+        answer set of the program without them, or, if it has none, without any switch at all; the
+        conditions of the atoms `expanded` names are explained too, as `explain` explains them.
         """
         switched = self._switched()
         if isinstance(switched, Fault):
             return refutation
-        return switched.blamed(refutation, scenario, max_depth)
+        return switched.blamed(refutation, scenario, max_depth, expanded)
 
     def rule_out(
         self,
@@ -386,6 +392,7 @@ class Session(Grounded):
         *,
         lacking: Atoms = frozenset(),
         max_depth: int | Limit = Limit.UNBOUNDED,
+        expanded: frozenset[Handle] = frozenset(),
     ) -> RuledOut | Ended | None:
         """Name the constraints and choice bounds that rule out the literals, lacking the others.
 
@@ -403,7 +410,7 @@ class Session(Grounded):
             case Inconclusive(cut):
                 return Ended(cut)
             case Inconsistent(refutation):
-                found = self._relaxed(refutation, assumed, max_depth)
+                found = self._relaxed(refutation, assumed, max_depth, expanded)
             case _:
                 return None
         if found is None:
@@ -411,7 +418,11 @@ class Session(Grounded):
         return RuledOut(literals, found.constraints, lacking, found.minimal, found.correction)
 
     def _relaxed(
-        self, refutation: Refutation, assumed: Scenario, max_depth: int | Limit
+        self,
+        refutation: Refutation,
+        assumed: Scenario,
+        max_depth: int | Limit,
+        expanded: frozenset[Handle],
     ) -> Contradiction | None:
         """Blame the constraints that leave `assumed` no answer set, if without them it has one."""
         switched = self._switched()
@@ -422,11 +433,15 @@ class Session(Grounded):
             switched.solve(assumed, limits=limits, interrupt=self.interrupt), Consistent
         ):
             return None
-        found = switched.blamed(refutation, assumed, max_depth)
+        found = switched.blamed(refutation, assumed, max_depth, expanded)
         return found if isinstance(found, Contradiction) else None
 
     def blamed(
-        self, refutation: Refutation, scenario: Scenario, max_depth: int | Limit
+        self,
+        refutation: Refutation,
+        scenario: Scenario,
+        max_depth: int | Limit,
+        expanded: frozenset[Handle] = frozenset(),
     ) -> Contradiction | Refutation:
         """Blame, as `blame` does, on the switched grounding this session is."""
         if self._switching is None:
@@ -450,15 +465,15 @@ class Session(Grounded):
                 each.literal.symbol,
                 self._switching,
                 self._firing(each.literal.symbol, relaxed, witness),
-                max_depth,
+                (max_depth, expanded),
             )
             for each in sorted(kept)
         )
-        correction = self._correction(scenario, self._switching, max_depth)
+        correction = self._correction(scenario, self._switching, (max_depth, expanded))
         return Contradiction(refutation, blamed, minimal, correction)
 
     def _correction(
-        self, scenario: Scenario, switching: Switching, max_depth: int | Limit
+        self, scenario: Scenario, switching: Switching, reach: _Reach
     ) -> Correction | None:
         """Find the fewest constraints, then instances, whose dropping leaves `scenario` one."""
         limits = replace(self.limits, max_answer_sets=1)
@@ -473,7 +488,7 @@ class Session(Grounded):
         name = self._instances.reading.switch
         dropped = sorted(each for each in self._atoms(answer_set) if each.match(name, 3))
         return Correction(
-            tuple(self._blamed_one(each, switching, witness, max_depth) for each in dropped),
+            tuple(self._blamed_one(each, switching, witness, reach) for each in dropped),
             optimal,
         )
 
@@ -522,7 +537,7 @@ class Session(Grounded):
         symbol: Symbol,
         switching: Switching,
         witness: Counterexample | None,
-        max_depth: int | Limit,
+        reach: _Reach,
     ) -> Blamed:
         """Read the instance a switch names, its bounds, and why its body holds in the witness."""
         number, values, guards = symbol.arguments
@@ -537,7 +552,7 @@ class Session(Grounded):
             substitution,
             ground_text(switch.piece, bound),
             self._bounds(switch, (number, values), guards, atoms if witness else None),
-            self._fired((number, values), witness, max_depth) if fired and witness else None,
+            self._fired((number, values), witness, reach) if fired and witness else None,
         )
 
     def _bounds(
@@ -564,11 +579,17 @@ class Session(Grounded):
         return Bounds(lower, upper, len(candidates), held)
 
     def _fired(
-        self, key: tuple[Symbol, Symbol], witness: Counterexample, max_depth: int | Limit
+        self, key: tuple[Symbol, Symbol], witness: Counterexample, reach: _Reach
     ) -> Explanation:
-        """Explain why an instance's body holds in the witness: what its body atom rests on."""
+        """Explain why an instance's body holds in the witness: what its body atom rests on.
+
+        The conditions of the atoms `reach` expands are explained too.
+        """
+        max_depth, expanded = reach
         body = Function(self._instances.reading.body, list(key))
-        explained = self.explain([Literal.of(body)], witness, max_depth=max_depth)
+        explained = self.explain(
+            [Literal.of(body)], witness, max_depth=max_depth, expanded=expanded
+        )
         (root,) = explained.roots
         if isinstance(_node(explained, root).reason, Derived):
             explained = self.expand(explained, root)

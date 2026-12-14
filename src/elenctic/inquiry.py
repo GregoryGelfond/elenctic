@@ -264,10 +264,12 @@ def _in_one(
     if not isinstance(found, Counterexample):
         if found is None:
             return _past(session_, at, scenario, over)
-        return _blamed(session_, found, scenario, reach.max_depth)
+        return _blamed(session_, found, scenario, reach)
     if signed is not None and (signed[0] in found.answer_set.atoms) is not signed[1]:
         held, lacking = _sides(signed)
-        ruled = session_.rule_out(held, scenario, lacking=lacking, max_depth=reach.max_depth)
+        ruled = session_.rule_out(
+            held, scenario, lacking=lacking, max_depth=reach.max_depth, expanded=reach.expanded
+        )
         if ruled is not None:
             return ruled
     return _in(session_, signed, found, searched, reach)
@@ -283,7 +285,7 @@ def _in_each(
     """Explain the literal, or what each shows, in every answer set the search reads."""
     read = session_.counterexamples(scenario, over=over)
     if not isinstance(read, tuple):
-        return _blamed(session_, read, scenario, reach.max_depth)
+        return _blamed(session_, read, scenario, reach)
     found, cut = read
     each = [_in(session_, signed, one, (scenario, over), reach) for one in found]
     ended = next((one for one in each if isinstance(one, Ended)), None)
@@ -360,7 +362,7 @@ def _warranted(
 ) -> Warrant | Contradiction | Refutation | Ended | Fault:
     """Show what warrants an answer, or its binding to `values`; a refused one is a fault."""
     if not isinstance(answered, Answered):
-        return _blamed(session_, answered, scenario, max_depth)
+        return _blamed(session_, answered, scenario, _Reach(max_depth, frozenset()))
     try:
         return session_.warrant(answered, values, scenario, max_depth=max_depth)
     except ValueError as refused:
@@ -369,12 +371,12 @@ def _warranted(
 
 
 def _blamed(
-    session_: Session, found: Refutation | Ended, scenario: Scenario, max_depth: int | Limit
+    session_: Session, found: Refutation | Ended, scenario: Scenario, reach: _Reach
 ) -> Contradiction | Refutation | Ended:
     """Blame the constraints that leave `scenario` no answer set, if any are to blame."""
     if isinstance(found, Ended):
         return found
-    return session_.blame(found, scenario, max_depth=max_depth)
+    return session_.blame(found, scenario, max_depth=reach.max_depth, expanded=reach.expanded)
 
 
 def _past(session_: Session, index: int, scenario: Scenario, over: Range) -> Fault:

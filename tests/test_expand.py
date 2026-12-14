@@ -7,8 +7,17 @@ import pytest
 from elenctic.contract import Solver
 from elenctic.determination import Consistent
 from elenctic.evidence_view import explanation_lines
-from elenctic.explanation import Counterexample, Derived, Explanation, Node, NoRule
+from elenctic.explanation import (
+    Contradiction,
+    Counterexample,
+    Derived,
+    Explanation,
+    Node,
+    NoRule,
+    RuledOut,
+)
 from elenctic.glyphs import Glyphs
+from elenctic.inquiry import why
 from elenctic.literals import Literal
 from elenctic.paint import Color
 from elenctic.presentation import Style
@@ -132,3 +141,21 @@ def test_expanding_explains_only_the_atoms_a_rule_negates_not_the_comparisons() 
     opened, explanation = _explained("n(2). r. p(X) :- n(X), X > 1, not s(X).", "p(2)")
     expanded = opened.expand(explanation, "1/p(2)")
     assert _node(expanded, "1/p(2)").children == ("1/n(2)", "1/not s(2)")
+
+
+def test_a_blame_witness_step_explains_its_conditions_when_expanded() -> None:
+    found = why(Program("q :- not z.\n:- q.\n"), None, index=1, expanded=frozenset({"1/q"}))
+    assert isinstance(found, Contradiction)
+    (blamed,) = found.constraints
+    assert blamed.explanation is not None
+    assert _node(blamed.explanation, "1/q").children == ("1/not z",)
+    assert blamed.explanation.expanded == {"1/q"}
+
+
+def test_a_ruled_out_witness_step_explains_its_conditions_when_expanded() -> None:
+    text = "{ a }.\nq :- not z.\n:- a, q.\n"
+    found = why(Program(text), Literal("a"), index=1, expanded=frozenset({"1/q"}))
+    assert isinstance(found, RuledOut)
+    (blamed,) = found.constraints
+    assert blamed.explanation is not None
+    assert _node(blamed.explanation, "1/q").children == ("1/not z",)
