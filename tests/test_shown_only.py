@@ -1,6 +1,7 @@
 """`--shown-only`: an explanation's tree drawn with only the atoms its answer set shows."""
 
 import json
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -67,6 +68,31 @@ def test_with_no_show_the_filter_draws_the_tree_as_it_is() -> None:
     found = _explained(text, Literal.parse("c"), expanded=frozenset({"1/c"}))
     assert len(_drawn(grow(found))) > 3
     assert _drawn(grow(found, shown_only=True)) == _drawn(grow(found))
+
+
+def test_an_aggregate_is_drawn_whatever_the_answer_set_shows() -> None:
+    text = "a(1). a(2). p :- 1 <= #count { X: a(X) }."
+    assert _shown(text, "p") == [
+        (0, "step", "p"),
+        (1, "step", "1 <= #count { X: a(X) }"),
+        (2, "step", "a(1)"),
+        (2, "step", "a(2)"),
+    ]
+
+
+def test_a_hidden_atom_an_aggregate_counts_ends_where_it_was_drawn() -> None:
+    text = "r :- not not 1 <= #count { 1: r }. :- not r. q :- r. #show q/0."
+    drawn: list[list[Drawn]] = []
+    worker = threading.Thread(target=lambda: drawn.append(_shown(text, "q")), daemon=True)
+    worker.start()
+    worker.join(timeout=10)
+    assert drawn == [
+        [
+            (0, "step", "q"),
+            (1, "step", "1 <= #count { 1: r }"),
+            (2, "again", "1 <= #count { 1: r }"),
+        ]
+    ]
 
 
 def test_an_absent_atom_and_the_absent_atoms_beneath_it_are_drawn() -> None:

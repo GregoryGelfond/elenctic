@@ -66,7 +66,8 @@ evidence: @query no { shipped(o2) }
 Line 8 ships `o2` because it is labelled and rush, though it was never packed.
 
 The program shows only `order` and `shipped`, so `labelled` and `rush` clutter the tree. Add
-`--shown-only`, or press `o` in the interactive view:
+`--shown-only`, or press `o` in the interactive view ([the
+reference](../reference/reference.md#command-line) lists what it always draws):
 
 ```
 $ elenctic explain orders.lp --format text --shown-only

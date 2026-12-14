@@ -90,7 +90,7 @@ unless `--format` says otherwise.
 |---|---|
 | `--max-depth N\|all` | how many absent atoms deep an explanation goes (a positive integer), or `all` for no limit (default: 3) |
 | `--spans` | beneath each rule instance, the rule as written, its place, and its substitution |
-| `--shown-only` | in the text and interactive views, draw only the atoms the answer set shows (`#show`): an atom that holds and is not shown is hidden, unless it is a root, and the steps beneath it are drawn in its place; a hidden branch with nothing shown beneath it is left out, and an atom that does not hold is drawn. `--format json` is unchanged; `--format mermaid` refuses it |
+| `--shown-only` | in the text and interactive views, draw only the atoms the answer set shows (`#show`): an atom that holds and is not shown is hidden, unless it is a root, and the steps beneath it are drawn in its place; a hidden branch with nothing shown beneath it is left out, and an atom that does not hold, or an aggregate, is drawn. `--format json` is unchanged; `--format mermaid` refuses it |
 
 `elenctic ask PATH QUERY` answers a query, written as `@query` writes it (`{ a, not -b }`, or with
 variables, `{ p(X), not q(X) }`; braces and a final full stop optional), over every answer set of

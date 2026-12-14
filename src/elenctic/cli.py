@@ -343,7 +343,7 @@ def _depth(command: argparse.ArgumentParser) -> None:
         "--shown-only",
         action="store_true",
         help="in the text and interactive views, draw only the atoms `#show` selects, those "
-        "beneath a hidden atom in its place; atoms that do not hold are drawn",
+        "beneath a hidden atom in its place; atoms that do not hold, and aggregates, are drawn",
     )
 
 
