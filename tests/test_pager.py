@@ -409,6 +409,23 @@ def test_text_is_paged_when_its_rows_leave_no_line_for_the_prompt(
     assert (PAGING.pager_for(text, SCREEN) is not None) is pages
 
 
+@pytest.mark.parametrize(
+    ("text", "pages"),
+    [
+        ("界界界界界界\nb\nc\n", True),
+        ("界界界界界\nb\nc\n", False),
+        ("012345678界\nb\nc\n", True),
+        ("e\u0301" * 10 + "\nb\nc\n", False),
+        ("0123456789\u200b\nb\nc\n", False),
+        ("01234567890123456789\nb\n", False),
+    ],
+)
+def test_rows_are_counted_in_the_cells_a_terminal_gives_each_character(
+    text: str, *, pages: bool
+) -> None:
+    assert (PAGING.pager_for(text, SCREEN) is not None) is pages
+
+
 def test_a_presentation_without_a_pager_never_pages() -> None:
     assert Presentation(PLAIN.stdout, PLAIN.stderr).pager_for("a\n" * 100, SCREEN) is None
 
