@@ -1,6 +1,7 @@
 """The interactive view: the same rows as the text view, the keys, and the choice of `--format`."""
 
 import asyncio
+import os
 import re
 import sys
 import threading
@@ -79,12 +80,24 @@ def _at_the_root(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(ROOT)
 
 
+@pytest.fixture(autouse=True)
+def _a_pager_is_installed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Put a `less` first on the path, so a text view that pages does so on every host alike."""
+    stub = tmp_path / "bin" / "less"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\ncat > /dev/null\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.delenv("PAGER", raising=False)
+    monkeypatch.setenv("PATH", f"{stub.parent}{os.pathsep}{os.environ['PATH']}")
+
+
 def viewed(monkeypatch: pytest.MonkeyPatch, *argv: str) -> tuple[int, View, Style]:
     """Run a command with `--format tui` on a terminal, keeping the view it would show."""
     shown: list[tuple[View, Style]] = []
-    monkeypatch.setattr(cli, "interactive", lambda *_a, **_k: True)
-    monkeypatch.setattr(tui, "show", lambda view, style: shown.append((view, style)))
-    code = main([*argv, "--format", "tui"])
+    with monkeypatch.context() as on_a_terminal:
+        on_a_terminal.setattr(cli, "interactive", lambda *_a, **_k: True)
+        on_a_terminal.setattr(tui, "show", lambda view, style: shown.append((view, style)))
+        code = main([*argv, "--format", "tui"])
     ((view, style),) = shown
     return int(code), view, style
 
@@ -420,7 +433,7 @@ def test_without_the_extra_the_default_is_text(
 ) -> None:
     _without(monkeypatch, "rich")
     monkeypatch.setattr(cli, "interactive", lambda *_a, **_k: True)
-    assert main(["explain", str(EXAMPLES / "chain.lp")]) == Exit.CLAIM_UNMET
+    assert main(["explain", str(EXAMPLES / "chain.lp"), "--no-pager"]) == Exit.CLAIM_UNMET
     assert "evidence: @query no { reach(c), reach(d) }" in capsys.readouterr().out
 
 
