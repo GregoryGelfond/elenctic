@@ -8,13 +8,15 @@ import pytest
 from elenctic.branches import ALTERNATIVES_SHOWN, Also, More
 from elenctic.cli import main
 from elenctic.contract import Solver
-from elenctic.determination import Consistent
+from elenctic.determination import Consistent, NoAssumptions, Range, Truncation
 from elenctic.diagram import diagram
 from elenctic.explanation import Counterexample, Explanation
+from elenctic.inquiry import why
 from elenctic.literals import Literal
-from elenctic.mermaid_view import Drawing, escaped, mermaid
+from elenctic.mermaid_view import Drawing, escaped, kind, mermaid
 from elenctic.program import Program
 from elenctic.session import Session, session
+from elenctic.verdicts import Ended
 
 DRAWN: Final = Path(__file__).parent / "graphs"
 EXAMPLES: Final = Path(__file__).parent.parent / "docs" / "examples"
@@ -227,6 +229,57 @@ def test_explain_draws_the_failed_claims_beside_a_source_it_could_not_check(
     assert "subgraph" not in written.out
     assert written.out.startswith("flowchart TD\n    n0[")
     assert "carries no contract tag" in written.err
+
+
+def test_explain_notices_a_failed_claim_it_cannot_draw_beside_one_it_draws(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ruled, orders = str(EXAMPLES / "ruled-out.lp"), str(EXAMPLES / "orders.lp")
+    code = main(["explain", ruled, orders, "--format", "mermaid"])
+    written = capsys.readouterr()
+    assert code == 1
+    assert written.out.startswith("flowchart TD\n    n0[")
+    assert written.err == f"not drawn: {ruled}: @brave {{ stay(ann,1) }}: ruled out\n"
+
+
+def test_why_answer_set_all_notices_a_search_cut_short_beside_what_it_draws(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    team = str(EXAMPLES / "team.lp")
+    main(["why", team, "--answer-set", "all", "--max-answer-sets", "1", "--format", "mermaid"])
+    written = capsys.readouterr()
+    assert written.out.startswith("flowchart TD\n")
+    cut = "search ended: answer-set limit reached (--max-answer-sets)"
+    assert written.err == f"not drawn: the atoms it shows: {cut}\n"
+
+
+def test_why_warrant_notices_what_rules_out_the_query_beside_its_witnesses(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _run(tmp_path, capsys, "{ a }.\nb.\n:- a, b.\n", "why", "{ a }")
+    assert code == 0
+    assert out.startswith("flowchart TD\n")
+    assert err == "not drawn: { a }: ruled out\n"
+
+
+def test_a_result_left_undrawn_is_named_as_the_text_view_heads_it() -> None:
+    optimum = Program("1 { a; b } 1.\n#minimize { 1 : a; 2 : b }.\n")
+    found = [
+        why(Program("a.\n:- a.\n"), None, index=1),
+        why(Program("{ a }.\n:- a.\n"), Literal("a"), index=1),
+        why(optimum, Literal("b"), index=1, over=Range.OPTIMAL),
+        NoAssumptions(),
+        Ended(Truncation.MAX_SECONDS),
+        None,
+    ]
+    assert [kind(each) for each in found] == [
+        "blamed",
+        "ruled out",
+        "outranked",
+        "refutation",
+        "search ended: time limit reached (--max-seconds)",
+        "no evidence",
+    ]
 
 
 def test_explain_with_no_failed_claim_is_an_empty_chart_and_the_summary_as_text(

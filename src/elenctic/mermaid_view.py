@@ -10,14 +10,15 @@ from dataclasses import dataclass
 from typing import Final
 
 from elenctic.branches import Also, Step
-from elenctic.determination import Range
+from elenctic.determination import Range, Truncation
 from elenctic.diagram import Shown, diagram
-from elenctic.explanation import Explanation, Explanations, Outranked
-from elenctic.legend import Mark, conjoined, counterexample, depict, taken
+from elenctic.explanation import Contradiction, Explanation, Explanations, Outranked, RuledOut
+from elenctic.legend import Mark, conjoined, counterexample, depict, ended, taken
 from elenctic.paint import plain
 from elenctic.query import Warrant
 from elenctic.report import Run
-from elenctic.verdicts import Report
+from elenctic.verdicts import Ended, Report, Verdict
+from elenctic.writer import queried
 
 _ESCAPED: Final = {"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", "\n": " "}
 """Mermaid's entity codes for the characters a quoted label cannot hold as they are."""
@@ -37,6 +38,40 @@ class Drawing:
     own: str
 
 
+@dataclass(frozen=True, slots=True)
+class Chart:
+    """The explanations to draw, and a one-line notice of each result found that is not drawn."""
+
+    drawings: tuple[Drawing, ...]
+    undrawn: tuple[str, ...] = ()
+
+
+NOT_DRAWN: Final = "not drawn"
+"""What a notice says of a result the chart leaves to the text view."""
+
+
+def notice(title: str, what: str) -> str:
+    """Word a result the chart leaves out: under what `title` it was found, and what it is."""
+    return f"{NOT_DRAWN}: {title}: {what}"
+
+
+_KINDS: Final = ((Contradiction, "blamed"), (RuledOut, "ruled out"), (Outranked, "outranked"))
+"""The kinds of result the chart cannot draw, as the text view heads them."""
+
+
+def kind(found: object) -> str:
+    """Name the kind of a result the chart cannot draw, as the text view heads it."""
+    if isinstance(found, Ended):
+        return ended(found)
+    named = (word for each, word in _KINDS if isinstance(found, each))
+    return next(named, "no evidence" if found is None else "refutation")
+
+
+def _cut(title: str, cut: Truncation | None) -> tuple[str, ...]:
+    """Notice the search that was cut short, if it was."""
+    return () if cut is None else (notice(title, ended(Ended(cut))),)
+
+
 def explained(found: object) -> Explanation | None:
     """Find the explanation in what a question or a claim found: its own, or an outranking's."""
     match found:
@@ -48,40 +83,60 @@ def explained(found: object) -> Explanation | None:
             return None
 
 
-def of_answer_set(asked: str, found: object, source: str, over: Range) -> list[Drawing]:
+def of_answer_set(asked: str, found: object, source: str, over: Range) -> Chart:
     """Name what was drawn of each answer set explained: what was asked, in the answer set.
 
-    An explanation of no root, of an answer set that shows nothing, has nothing to draw.
+    An explanation of no root, of an answer set that shows nothing, has nothing to draw. A search
+    cut short is noticed.
     """
     each = found.each if isinstance(found, Explanations) else (found,)
     drawn = [one for one in map(explained, each) if one is not None and one.roots]
-    return [
-        Drawing(f"{asked} in {plain(counterexample(one.counterexample, over))}", one, source)
-        for one in drawn
-    ]
+    return Chart(
+        tuple(
+            Drawing(f"{asked} in {plain(counterexample(one.counterexample, over))}", one, source)
+            for one in drawn
+        ),
+        _cut(asked, found.cut) if isinstance(found, Explanations) else (),
+    )
 
 
-def of_warrant(warrant: Warrant, source: str) -> list[Drawing]:
-    """Name the derivations of a warrant's witnesses, each under the answer it takes there."""
+def of_warrant(warrant: Warrant, source: str) -> Chart:
+    """Name the derivations of a warrant's witnesses, each under the answer it takes there.
+
+    The ranking that outranks it, the constraints that rule it out, and each witness past a search
+    cut short, are noticed.
+    """
     instance = conjoined(warrant.query)
-    return [
-        Drawing(plain(taken(each, instance, warrant)), derivation, source)
-        for each, derivation in zip(warrant.taken(), warrant.derivations, strict=True)
-    ]
+    asked = queried(instance)
+    beside = (warrant.outranked, warrant.ruled_out)
+    return Chart(
+        tuple(
+            Drawing(plain(taken(each, instance, warrant)), derivation, source)
+            for each, derivation in zip(warrant.taken(), warrant.derivations, strict=True)
+        ),
+        tuple(notice(asked, kind(one)) for one in beside if one is not None)
+        + tuple(notice(asked, ended(Ended(one.cut))) for one in warrant.unreached),
+    )
 
 
-def of_run(run: Run) -> list[Drawing]:
-    """Name the explanation of each failed claim of a run, under its source and the claim."""
+def of_run(run: Run) -> Chart:
+    """Name the explanation of each failed claim of a run, under its source and the claim.
+
+    A failed claim whose evidence has no explanation to draw is noticed.
+    """
     found: list[Drawing] = []
+    undrawn: list[str] = []
     for entry in run.entries:
         if not isinstance(entry.result, Report):
             continue
         for finding in entry.result.findings:
+            title = f"{entry.source}: {finding.claim_text}"
             explanation = explained(finding.evidence)
             if explanation is not None:
-                title = f"{entry.source}: {finding.claim_text}"
                 found.append(Drawing(title, explanation, finding.claim.span.source))
-    return found
+            elif finding.verdict is Verdict.FAIL:
+                undrawn.append(notice(title, kind(finding.evidence)))
+    return Chart(tuple(found), tuple(undrawn))
 
 
 def escaped(text: str) -> str:

@@ -51,7 +51,7 @@ from elenctic.inquiry import Ask, AskExit, Index, WhyExit, ask, why
 from elenctic.json_view import inquiry_json, to_json
 from elenctic.legend import SHOWN_ATOMS, Question, conjoined, signed
 from elenctic.literals import Literal, Scenario, Symbol
-from elenctic.mermaid_view import Drawing, mermaid, of_answer_set, of_run, of_warrant
+from elenctic.mermaid_view import Chart, mermaid, of_answer_set, of_run, of_warrant
 from elenctic.patterns import Pattern
 from elenctic.presentation import (
     Environment,
@@ -1027,15 +1027,18 @@ def _paged(text: str, pager: Pager) -> bool:
     return True
 
 
-def _charted(drawings: list[Drawing], rendered: Rendered) -> None:
+def _charted(chart: Chart, rendered: Rendered) -> None:
     """Write explanations as a Mermaid flowchart; with none, it is empty, and the text is beside it.
 
-    What the text view wrote to stdout says why there is nothing to draw: it goes to stderr.
+    What the text view wrote to stdout says why there is nothing to draw: it goes to stderr. Beside
+    a chart, a line on stderr notices each result it leaves out.
     """
     sys.stderr.write(rendered.stderr)
-    sys.stdout.write(mermaid(drawings))
-    if not drawings:
+    sys.stdout.write(mermaid(chart.drawings))
+    if not chart.drawings:
         sys.stderr.write(rendered.stdout)
+        return
+    sys.stderr.writelines(f"{each}\n" for each in chart.undrawn)
 
 
 def _refuse[Outcome: IntEnum](
@@ -1469,7 +1472,9 @@ def _chart_warrant(
         text = render_ask(Question(source), query, result, presentation, form=form)
         _charted(of_warrant(result, source), text)
         return
-    _charted([], render_why(source, queried(query), result, presentation, form=form, spans=False))
+    _charted(
+        Chart(()), render_why(source, queried(query), result, presentation, form=form, spans=False)
+    )
 
 
 type _Explained = (
