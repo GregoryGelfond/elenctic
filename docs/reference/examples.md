@@ -491,7 +491,7 @@ docs/examples/ruled-out.lp — FAIL
 evidence: @brave { stay(ann,1) }
  --> docs/examples/ruled-out.lp:7:3
   |
-  = ruled out: no answer set has stay(ann,1); without these constraints together, one does
+  = ruled out: no answer set has stay(ann,1); these constraints together keep it out
   = docs/examples/ruled-out.lp:4: :- stay(ann,R), closed(R). {R=1}
     its body holds where it fires, without the constraints blamed:
       { stay(ann,1): room(1) }.         chosen, line 3 (1 chosen)
