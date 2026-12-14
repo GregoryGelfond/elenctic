@@ -82,8 +82,13 @@ class Switching:
 
 
 def _is_constraint(head: AST) -> bool:
+    """Say whether a head is `#false`, as an integrity constraint's is; `#true` derives nothing."""
     atom = tree.child(head, "atom") if tree.kind(head) is ASTType.Literal else None
-    return atom is not None and tree.kind(atom) is ASTType.BooleanConstant
+    return (
+        atom is not None
+        and tree.kind(atom) is ASTType.BooleanConstant
+        and not tree.holds_flag(atom, "value")
+    )
 
 
 def _theoretical(piece: AST) -> bool:
