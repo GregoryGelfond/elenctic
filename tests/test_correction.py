@@ -60,6 +60,32 @@ def test_one_constraint_of_four_instances_beats_two_constraints_of_one_each() ->
     assert lines_of(found) == FOUR
 
 
+def test_a_choice_over_an_interval_is_corrected_only_where_it_exceeds_its_bound() -> None:
+    found = contradiction("{ a(1..3) } 1.\na(1).\np.\n:- p.\n")
+    assert [each.rule.text for each in found.constraints] == [":- p."]
+    assert found.correction is not None
+    assert found.correction.optimal
+    assert [each.rule.text for each in found.correction.constraints] == [":- p."]
+
+
+def test_each_value_of_an_interval_in_a_constraint_is_an_instance_of_its_own() -> None:
+    found = corrected("p(1..3).\n:- p(1..3).\n")
+    texts = sorted(each.instance for each in found.constraints)
+    assert texts == ["#false :- p(1).", "#false :- p(2).", "#false :- p(3)."]
+    assert lines_of(found) == [(2, "{}"), (2, "{}"), (2, "{}")]
+
+
+def test_a_literal_after_a_conditional_one_stays_in_the_body_of_its_constraint() -> None:
+    found = corrected("q(1..2).\np(1..2).\n:- p(X) : q(X); q(1..2).\n")
+    texts = sorted(each.instance for each in found.constraints)
+    assert texts == ["#false :- p(X): q(X); q(1).", "#false :- p(X): q(X); q(2)."]
+
+
+def test_two_instances_beat_the_three_an_interval_grounds_to() -> None:
+    text = "p(1..3).\n{ fix }.\n:- p(1..3), not fix.\n:- p(X), X < 3, fix.\n"
+    assert lines_of(corrected(text)) == [(4, "{X=1}"), (4, "{X=2}")]
+
+
 def test_among_as_many_constraints_the_fewer_instances_win() -> None:
     text = "p(1..3).\nq(1..2).\n{ fix }.\n:- p(X), not fix.\n:- fix, q(Y).\n"
     assert lines_of(corrected(text)) == [(5, "{Y=1}"), (5, "{Y=2}")]

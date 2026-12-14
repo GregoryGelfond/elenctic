@@ -510,7 +510,8 @@ class Session(Grounded):
         number, values, guards = symbol.arguments
         switch = switching.switches[number.number]
         bound = dict(zip(switch.variables, values.arguments, strict=True))
-        substitution = Substitution({Variable(n): v for n, v in bound.items()})
+        ranged = {name for name, _ in switch.ranges}
+        substitution = Substitution({Variable(n): v for n, v in bound.items() if n not in ranged})
         atoms = frozenset[Symbol]() if witness is None else self._atoms(witness.answer_set)
         fired = witness is not None and symbol in atoms
         return Blamed(

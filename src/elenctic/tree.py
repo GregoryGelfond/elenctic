@@ -118,6 +118,33 @@ def renamed(node: AST, rename: Callable[[str], str]) -> AST:
     return root
 
 
+def replaced(node: AST, replace: Callable[[AST], AST | None]) -> AST:
+    """Copy `node`, each node beneath it that `replace` gives another for replaced by that one.
+
+    A node replaced is not walked into. The copy is changed in place, as `renamed` says why.
+    """
+    root = copy(node)
+    pending = [root]
+
+    def put(item: AST) -> AST:
+        instead = replace(item)
+        if instead is not None:
+            return instead
+        kept = copy(item)
+        pending.append(kept)
+        return kept
+
+    while pending:
+        each = pending.pop()
+        for key in each.child_keys:
+            held: object = getattr(each, key)
+            if isinstance(held, AST):
+                setattr(each, key, put(held))
+            elif isinstance(held, ASTSequence):
+                setattr(each, key, [put(item) for item in _nodes(held)])
+    return root
+
+
 def _copied_beneath(node: AST) -> list[AST]:
     """Put a copy in place of each node directly beneath `node`, and give the copies in order.
 
