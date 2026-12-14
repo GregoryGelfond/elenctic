@@ -140,17 +140,23 @@ ask: { tea }
 | `elenctic ask PATH QUERY` | answer a query, `yes`, `no` or `unknown`, and name the answer sets that show it ([command line](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#command-line)) |
 | `elenctic why PATH QUERY` | `ask`, with a derivation in each answer set it names; with `--answer-set K`, why a literal holds or fails in one ([evidence](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#evidence)) |
 | `--mode default\|cautious\|brave` | how `ask` and `why` answer: three-valued, true in every answer set, or in some ([semantics](https://github.com/GregoryGelfond/elenctic/blob/main/docs/explanation/semantics.md)) |
-| `--format text\|json\|tui` | text, JSON, or the interactive view, the default of `explain`, `why` and `ask` on a terminal with the `tui` extra ([output](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#output), [interactive view](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#the-interactive-view)) |
+| `--format text\|json\|tui\|mermaid` | text, JSON, the interactive view, or a Mermaid flowchart of `explain` and `why`; the interactive view is the default of `explain`, `why` and `ask` on a terminal with the `tui` extra ([output](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#output), [interactive view](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#the-interactive-view), [Mermaid](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#the-mermaid-view)) |
+| `--shown-only` | `explain` and `why` draw only the atoms the answer set shows ([how to](https://github.com/GregoryGelfond/elenctic/blob/main/docs/how-to/guides.md#draw-only-the-atoms-a-program-shows)) |
+| `--no-pager` | write text that fills the terminal all at once, not through `$PAGER` or `less` ([pager](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#the-pager)) |
 | `--with FILE` | load a library, such as a base encoding, with every case ([command line](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#command-line)) |
 | `--allow-python` | run `#script (python)` blocks, each grounding's in a namespace of its own; refused without it ([Python scripts](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#command-line)) |
 | `--short` | one line per diagnostic ([diagnostics](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#diagnostics)) |
 | Exit `0` / `1` / `2` / `3` | claims hold, claim unmet, fault, internal error ([exit codes](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/reference.md#exit-codes)) |
 
+The interactive view is the preferred way to explore an explanation: a tree with a pane that quotes
+the rule, and steps and witnesses that fold. Text is for pipes, CI and copying; `elenctic test` writes text
+unless asked.
+
 ![elenctic explain docs/examples/chain.lp in the interactive view](https://raw.githubusercontent.com/GregoryGelfond/elenctic/main/docs/images/explain-chain.svg)
 
 Claims, `ask` and `why` with real command output:
 [docs/reference/examples.md](https://github.com/GregoryGelfond/elenctic/blob/main/docs/reference/examples.md).
-Tutorial: [docs/tutorial/first-contract.md](https://github.com/GregoryGelfond/elenctic/blob/main/docs/tutorial/first-contract.md).
+Tutorials: [your first contract](https://github.com/GregoryGelfond/elenctic/blob/main/docs/tutorial/first-contract.md) and [your first explanation](https://github.com/GregoryGelfond/elenctic/blob/main/docs/tutorial/first-explanation.md).
 Full map: [docs/index.md](https://github.com/GregoryGelfond/elenctic/blob/main/docs/index.md).
 
 ## Develop

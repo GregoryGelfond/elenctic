@@ -73,6 +73,41 @@ why: { access(ann,db) }
 
 Exit code 0.
 
+## `blame.lp`
+
+```
+% Ann and Bob both want room 1, and a room holds one guest.
+want(ann,1). want(bob,1).
+stay(G,R) :- want(G,R).
+:- stay(G1,R), stay(G2,R), G1 < G2.
+% @expect sat
+```
+
+```
+$ elenctic explain -v docs/examples/blame.lp
+docs/examples/blame.lp — FAIL
+  [FAIL] @expect sat (line 5): AS(P) = ∅
+
+evidence: @expect sat
+ --> docs/examples/blame.lp:5:3
+  |
+  = refutation: the program has no answer set, and nothing is assumed
+  |
+  = blamed: these constraints together leave no answer set
+  = docs/examples/blame.lp:4: :- stay(G1,R), stay(G2,R), G1 < G2. {G1=ann, G2=bob, R=1}
+    its body holds where it fires, without the constraints blamed:
+      stay(ann,1) :- want(ann,1).       line 3
+      └── want(ann,1)                   fact, line 2
+      stay(bob,1) :- want(bob,1).       line 3
+      └── want(bob,1)                   fact, line 2
+  |
+  = correction: dropping the constraints blamed together is enough
+
+0/1 passed, 1 fail
+```
+
+Exit code 1.
+
 ## `chain.lp`
 
 ```
@@ -408,6 +443,62 @@ evidence: @query no { shipped(o2) }
   └── rush(o2)                      fact, line 3
   |
   = note: support is sound and of least depth
+
+0/1 passed, 1 fail
+```
+
+Exit code 1.
+
+```
+$ elenctic explain -v --shown-only docs/examples/orders.lp
+docs/examples/orders.lp — FAIL
+  [PASS] @expect sat (line 10): an answer set exists
+  [FAIL] @query no { shipped(o2) } (line 11): no expected, answer is yes
+
+evidence: @query no { shipped(o2) }
+ --> docs/examples/orders.lp:11:3
+  |
+  = counterexample: answer set 1 of 1: { order(o1), order(o2), shipped(o1), shipped(o2) }
+  |
+  shipped(o2) :- labelled(o2), rush(o2).  line 8
+  └── order(o2)                     fact, line 3
+  |
+  = note: support is sound and of least depth
+
+0/1 passed, 1 fail
+```
+
+Exit code 1.
+
+## `ruled-out.lp`
+
+```
+% Room 1 is closed, so Ann cannot stay in it.
+room(1). closed(1).
+{ stay(ann,R) : room(R) }.
+:- stay(ann,R), closed(R).
+#show stay/2.
+% @expect sat
+% @brave { stay(ann,1) }
+```
+
+```
+$ elenctic explain -v docs/examples/ruled-out.lp
+docs/examples/ruled-out.lp — FAIL
+  [PASS] @expect sat (line 6): an answer set exists
+  [FAIL] @brave { stay(ann,1) } (line 7): { stay(ann,1) } ⊆ ∪ AS(P) = { } (missing: { stay(ann,1) })
+
+evidence: @brave { stay(ann,1) }
+ --> docs/examples/ruled-out.lp:7:3
+  |
+  = ruled out: no answer set has stay(ann,1); without these constraints together, one does
+  = docs/examples/ruled-out.lp:4: :- stay(ann,R), closed(R). {R=1}
+    its body holds where it fires, without the constraints blamed:
+      { stay(ann,1): room(1) }.         chosen, line 3 (1 chosen)
+      └── room(1)                       fact, line 2
+      closed(1)                         fact, line 2
+  |
+  = correction: dropping the constraints blamed together is enough
 
 0/1 passed, 1 fail
 ```

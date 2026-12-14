@@ -10,8 +10,21 @@ from elenctic.cli import main
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "docs" / "examples"
 TARGET = ROOT / "docs" / "reference" / "examples.md"
-EXPLAINED = frozenset({"absent.lp", "chain.lp", "laptop.lp", "late.lp", "orders.lp", "team.lp"})
+EXPLAINED = frozenset(
+    {
+        "absent.lp",
+        "blame.lp",
+        "chain.lp",
+        "laptop.lp",
+        "late.lp",
+        "orders.lp",
+        "ruled-out.lp",
+        "team.lp",
+    }
+)
 """The examples shown with `explain`, which adds the evidence for each failed claim."""
+SHOWN_ONLY = frozenset({"orders.lp"})
+"""The examples shown again with `--shown-only`, which draws only the atoms the answer set shows."""
 ASKED = {"absent.lp": {"ask": "access(U,R)", "why": "access(ann,db)"}}
 """The query an example is asked by `ask`, and the one by `why`."""
 
@@ -27,6 +40,12 @@ def asked(path: Path) -> list[list[str]]:
     where = str(path.relative_to(ROOT))
     queries = ASKED.get(path.name, {})
     return [[verb, where, query, "--format", "text"] for verb, query in queries.items()]
+
+
+def narrowed(path: Path) -> list[list[str]]:
+    """Name the `explain --shown-only` command an example is shown with, if any."""
+    *words, where = command(path)
+    return [[*words, "--shown-only", where]] if path.name in SHOWN_ONLY else []
 
 
 def capture(words: list[str]) -> tuple[int, str]:
@@ -48,7 +67,7 @@ def shown(words: list[str]) -> str:
 
 def section(path: Path) -> str:
     """Render one example: its source, then each command it is shown with."""
-    runs = "\n".join(shown(words) for words in [command(path), *asked(path)])
+    runs = "\n".join(shown(words) for words in [command(path), *narrowed(path), *asked(path)])
     return f"## `{path.name}`\n\n```\n{path.read_text()}```\n\n{runs}"
 
 

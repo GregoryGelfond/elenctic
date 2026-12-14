@@ -1,9 +1,10 @@
 import pytest
-from capture_examples import EXAMPLES, TARGET, asked, capture, command, render
+from capture_examples import EXAMPLES, ROOT, TARGET, asked, capture, command, narrowed, render
 
 NEEDS_CLINGCON = {"clingcon.lp", "late.lp"}
 EXIT_CODES = {
     "absent.lp": 1,
+    "blame.lp": 1,
     "chain.lp": 1,
     "clingcon.lp": 0,
     "consequences.lp": 1,
@@ -14,6 +15,7 @@ EXIT_CODES = {
     "optimum-wrong.lp": 1,
     "optimum.lp": 0,
     "orders.lp": 1,
+    "ruled-out.lp": 1,
     "team.lp": 1,
     "theory-atoms.lp": 2,
     "why-not.lp": 1,
@@ -30,6 +32,15 @@ def test_an_example_exits_as_the_documentation_says(name: str) -> None:
 
 def test_an_example_asked_answers_with_exit_zero() -> None:
     assert [capture(words)[0] for words in asked(EXAMPLES / "absent.lp")] == [0, 0]
+
+
+def test_an_example_narrowed_to_the_shown_atoms_exits_as_the_example_does() -> None:
+    assert [capture(words)[0] for words in narrowed(EXAMPLES / "orders.lp")] == [1]
+
+
+def test_the_tutorial_explains_the_orders_example() -> None:
+    tutorial = (ROOT / "docs" / "tutorial" / "first-explanation.md").read_text()
+    assert (EXAMPLES / "orders.lp").read_text() in tutorial
 
 
 def test_every_example_is_listed() -> None:

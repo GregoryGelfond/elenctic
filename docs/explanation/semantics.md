@@ -20,8 +20,7 @@ answer; any other query's other answers need every answer set.
 **Queries range over the full answer sets.** `@query` reads every atom of each answer set, not
 only those `#show` selects. `#show` still governs what `@answer-set`, `@count`, `@cautious` and
 `@brave` report, and those claims (when they need no full answer set) enumerate under projection onto `#show`. When a query reads a literal (or its contrary) the program can derive and does not `#show`,
-the run records a note (a lint) on that claim; the note does not change the verdict or the exit. A
-later `--strict` may promote such notes to faults; that flag is not built yet.
+the run records a note (a lint) on that claim; the note does not change the verdict or the exit.
 
 **A query with variables has bindings, found by unification.** Its candidates are the instances of
 its positive parts that some answer set entertains: each part is unified with the brave
@@ -80,7 +79,7 @@ first where the query is false, else the first where it is unknown, and the reve
 Its roots are the literals that make it fail there: those absent, or the contrary that holds. A
 failed `@expect sat` has its refutation as evidence, and a failed `@expect unsat` its first answer
 set, with nothing to explain. For `@cautious`, `@brave` and `@expect unsat` the search stops at that
-answer set, so its name gives no count: `answer set 1`, not `answer set 1 of 7`. Claims about counts, witnesses, assignments, costs and bindings have no evidence yet, and
+answer set, so its name gives no count: `answer set 1`, not `answer set 1 of 7`. Claims about counts, witnesses, assignments, costs and bindings have no evidence, and
 neither has an undecided claim. `test` computes none, so it is as fast as it was.
 
 **`ask` answers as `@query` does; `why` warrants that answer, or explains an answer set it is asked
@@ -132,10 +131,30 @@ set holds the literals, or the best that does is optimal too, the evidence is th
 literals from the optimum. `why --over optimal` makes the same comparison for an atom, or for the
 negation of one that every optimum holds, and the optimum it explains is the one it was asked in.
 
-**Every view renders one representation.** The text and JSON views, and any later one, show the
+**Every view renders one representation.** The text, JSON, Mermaid and interactive views show the
 same model, and each mark, style, word and order comes from one legend; a view decides only where
-things go. So both list an answer set in one order, and a finding and its evidence word a refutation
+things go. So they list an answer set in one order, and a finding and its evidence word a refutation
 alike. A difference between two views is a fault in a view, not in what was found.
+
+**A view filter changes what is drawn, not what was found.** `--shown-only` leaves out the atoms
+`#show` does not select and draws what lies beneath them in their place, so a tree that runs
+through helper predicates reads in the vocabulary the program shows. The explanation and its
+JSON are the same with it and without it. An atom that does not hold is drawn whether it is shown
+or not, and so is a root. Mermaid refuses the filter, as it draws every atom.
+
+**The interactive view is the preferred reader of a tree.** A run can write several trees, one for
+each failed claim or witness, and one tree can run past the screen. The interactive view folds
+the steps, shows the rule a step cites beside the tree, and keeps the cursor where it was as
+evidence comes in. Text is for pipes, CI logs, and copying a tree into a report. `test` writes
+text unless asked.
+
+**A program with no answer set is explained by its constraints.** Blame names the ground
+instances of integrity constraints and choice bounds that together leave no answer set. The set
+is minimal unless the search was cut before it could drop each instance in turn, and the text says
+so. A literal that no answer set has, though some would without constraints, is ruled out by
+instances found the same way. Each instance is explained where it fires, in an answer set without
+the instances blamed. A correction names the instances to drop together for an answer set, from
+the fewest constraints, then the fewest instances, whatever the program optimizes.
 
 **The session does not change what it explains.** It adds rules that record the weak-constraint
 instances each answer set pays and the truth of each theory atom of a body, under names the program

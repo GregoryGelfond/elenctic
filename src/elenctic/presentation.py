@@ -106,7 +106,7 @@ class Presentation:
     stdout: Style
     stderr: Style
     paging: Pager | None = None
-    """The pager that text taller than the screen goes through: stdin and stdout are terminals,
+    """The pager for text that fills the terminal: stdin and stdout are terminals,
     and `--no-pager` is not given."""
 
     def pager_for(self, text: str, screen: os.terminal_size) -> Pager | None:

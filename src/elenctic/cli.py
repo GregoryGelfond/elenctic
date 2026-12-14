@@ -250,7 +250,7 @@ def _written(command: argparse.ArgumentParser, written: str, default: str) -> No
     command.add_argument(
         "--no-pager",
         action="store_true",
-        help="write text taller than the terminal all at once, not through a pager "
+        help="write text that fills the terminal all at once, not through a pager "
         "(`$PAGER`, else `less`)",
     )
 
@@ -342,8 +342,8 @@ def _depth(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--shown-only",
         action="store_true",
-        help="in the text view, draw only the atoms `#show` selects, those beneath a hidden atom "
-        "in its place; atoms that do not hold are drawn",
+        help="in the text and interactive views, draw only the atoms `#show` selects, those "
+        "beneath a hidden atom in its place; atoms that do not hold are drawn",
     )
 
 
@@ -988,7 +988,7 @@ def _show_run(
 
 
 def _write(rendered: Rendered, presentation: Presentation) -> None:
-    """Write a text report: diagnostics, then the report, through a pager if it fills the screen.
+    """Write a text report: diagnostics, then the report, through a pager if it fills the terminal.
 
     A paged report is followed by a note on stderr, so that the note stays on the terminal. A
     pager that cannot start leaves the report to stdout, whole.
