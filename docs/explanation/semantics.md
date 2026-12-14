@@ -74,7 +74,9 @@ reference.
 
 **Evidence is a counterexample, explained.** `explain` re-runs a failed claim's search in a session
 of its own and picks the answer set it fails in: for `@cautious`, the first without a literal; for
-`@brave`, the first, and the literals the solver's brave consequences lack; for `@query yes`, the
+`@brave`, the first, and the literals the solver's brave consequences lack, unless the first of
+them that the constraints rule out (over the optima, or that the objective outranks) is the
+evidence instead, each weighed on its own; for `@query yes`, the
 first where the query is false, else the first where it is unknown, and the reverse for `@query no`.
 Its roots are the literals that make it fail there: those absent, or the contrary that holds. A
 failed `@expect sat` has its refutation as evidence, with the constraints to blame for it when some are, and a failed `@expect unsat` its first answer
