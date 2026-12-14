@@ -36,6 +36,31 @@ def test_a_constraint_that_fires_is_blamed_with_its_text_and_why_its_body_holds(
     assert isinstance(nodes["p"].reason, Fact)
 
 
+def test_a_blamed_instance_that_fires_in_no_answer_set_has_no_explanation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unshrunk(
+        _self: Session,
+        _scenario: object,
+        _kept: frozenset[Assumption],
+        every: frozenset[Assumption],
+        *_: object,
+    ) -> tuple[frozenset[Assumption], bool]:
+        return every, False
+
+    monkeypatch.setattr(Session, "_shrink", unshrunk)
+    found = blamed("a.\n{ c }.\nd :- c.\n:- a.\n:- d, not c.\n")
+    assert {each.rule.text: each.explanation is None for each in found.constraints} == {
+        ":- a.": False,
+        ":- d, not c.": True,
+    }
+
+
+def test_an_interval_in_a_conditional_literal_stays_as_written_in_the_instance() -> None:
+    (each,) = blamed("p(1..2).\nq(1).\n:- q(1) : p(1..2).\n").constraints
+    assert each.instance == "#false :- q(1): p((1..2))."
+
+
 def test_a_blamed_instance_carries_the_binding_of_its_variables() -> None:
     (each,) = blamed("p(1..3).\n:- p(X), X > 2.\n").constraints
     assert str(each.substitution) == "{X=3}"
@@ -211,10 +236,14 @@ def test_a_choice_within_both_of_its_bounds_is_not_blamed() -> None:
     assert [each.rule.text for each in found.constraints] == [":- p."]
 
 
-def test_only_the_blamed_instances_that_fire_in_the_witness_are_explained() -> None:
+def test_each_blamed_instance_is_explained_in_an_answer_set_where_it_fires() -> None:
     found = blamed("{ a }.\n:- a.\n:- not a.\n")
-    explained = [each.explanation is not None for each in found.constraints]
-    assert sorted(explained) == [False, True]
+    witnessed = {
+        each.rule.text: Literal("a") in each.explanation.counterexample.answer_set.atoms
+        for each in found.constraints
+        if each.explanation is not None
+    }
+    assert witnessed == {":- a.": True, ":- not a.": False}
 
 
 def test_the_witness_keeps_the_constraints_not_blamed() -> None:

@@ -443,9 +443,15 @@ class Session(Grounded):
         kept, minimal = self._shrink(scenario, kept, every, cut)
         if not kept:
             return refutation
-        witness = self._witness(scenario | (every - kept)) or self._witness(scenario)
+        relaxed = scenario | (every - kept)
+        witness = self._witness(relaxed) or self._witness(scenario)
         blamed = tuple(
-            self._blamed_one(each.literal.symbol, self._switching, witness, max_depth)
+            self._blamed_one(
+                each.literal.symbol,
+                self._switching,
+                self._firing(each.literal.symbol, relaxed, witness),
+                max_depth,
+            )
             for each in sorted(kept)
         )
         correction = self._correction(scenario, self._switching, max_depth)
@@ -490,6 +496,18 @@ class Session(Grounded):
                 case None:
                     pass
         return kept, True
+
+    def _firing(
+        self, switch: Symbol, relaxed: Scenario, witness: Counterexample | None
+    ) -> Counterexample | None:
+        """Find an answer set, without the constraints blamed, in which a blamed instance fires.
+
+        The witness, if it fires there; else one that has it fire; the witness if none does.
+        """
+        if witness is not None and switch in self._atoms(witness.answer_set):
+            return witness
+        fires = Assumption(Literal.of(switch), holds=True)
+        return self._witness(relaxed | {fires}) or witness
 
     def _witness(self, scenario: Scenario) -> Counterexample | None:
         """Find an answer set under `scenario`, which relaxes the blamed switches."""
