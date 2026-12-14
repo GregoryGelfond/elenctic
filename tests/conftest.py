@@ -1,3 +1,4 @@
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -5,6 +6,9 @@ import clingo.ast
 import pytest
 
 COLOR_VARIABLES = ("NO_COLOR", "FORCE_COLOR", "PYTHON_COLORS", "TERM")
+
+collect_ignore = ["test_pager_terminal.py"] if sys.platform == "win32" else []
+"""Modules that need a POSIX pseudo-terminal, which Windows has not, to import at all."""
 
 
 @pytest.fixture(autouse=True)
