@@ -253,7 +253,7 @@ first is written. An atom that holds by other rule instances too, each by a deri
 not rest on the atom, draws each as a line of its own beneath its reasons, `also: p :- b.` with the words its support would
 have (`line 3`, `fact, line 1`, `chosen, line 4 (1 chosen)`), and not expanded. Up to five are drawn;
 then `and N more alternatives` stands for the rest, which `--json` still lists. A refuted `@expect sat` shows its refutation, and the constraints to blame for it when some are ([Blame and correction](#blame-and-correction)). A search cut short shows what ended it. The block ends with
-`= note: support is sound and of least depth`. With `--icons` each line starts with a Nerd Font 3.5.1
+`= note: support is sound and of least depth`, unless a step is `not explained`. With `--icons` each line starts with a Nerd Font 3.5.1
 glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen, not chosen),
 `fa-code_fork` (a disjunct),
 `fa-plus_circle` (alternatives not drawn), `fa-ban` (absent, blocked), `md-sigma` (aggregate), `fa-calculator` (theory atom),

@@ -2257,6 +2257,15 @@ def test_the_why_ask_helps_with_reads_the_program_as_ask_read_it(
     assert "  = answer set 1: { a, c }\n" in explained
 
 
+def test_why_claims_no_least_depth_for_an_explanation_with_a_step_it_could_not_explain(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "r.lp", "a.\np :- 1 <= #count { 1:a; 2:p }.\n")
+    _, out = run(capsys, "why", path, "p", "--answer-set", "1")
+    assert "not explained: no reason covers its rule yet" in out
+    assert "least depth" not in out
+
+
 def test_why_of_a_query_on_a_program_with_no_answer_set_shows_spans_when_asked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
