@@ -104,6 +104,8 @@ All notable changes are recorded here. The format follows
 - A literal after a conditional one in a weak constraint's body is no longer read into that
   conditional literal's condition: an outranked result no longer lists a weak constraint that
   neither answer set pays.
+- `why PATH QUERY --spans` shows each rule as written beneath its instance when the program has no
+  answer set, as it does otherwise: in the text, and beside the chart with `--format mermaid`.
 
 ## [1.1.1] - 2026-12-11
 

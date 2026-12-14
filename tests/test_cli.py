@@ -2288,6 +2288,22 @@ def test_why_of_a_query_on_a_program_with_no_answer_set_shows_spans_when_asked(
     assert f"      │   = {path}:2: stay(X) :- want(X). {{X=a}}" in out.splitlines()
 
 
+def test_why_of_a_query_charted_as_mermaid_shows_spans_beside_it_when_asked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "b.lp", "want(a).\nstay(X) :- want(X).\n:- stay(X).\n")
+    _, _, beside = run_both(capsys, "why", path, "stay(a)", "--format", "mermaid", "--spans")
+    assert f"      │   = {path}:2: stay(X) :- want(X). {{X=a}}" in beside.splitlines()
+
+
+def test_why_of_a_query_charted_as_mermaid_shows_no_spans_unless_asked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "b.lp", "want(a).\nstay(X) :- want(X).\n:- stay(X).\n")
+    _, _, beside = run_both(capsys, "why", path, "stay(a)", "--format", "mermaid")
+    assert f"      │   = {path}:2: stay(X) :- want(X). {{X=a}}" not in beside.splitlines()
+
+
 def test_why_of_a_query_derives_each_part_in_its_witness_as_deep_as_asked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
