@@ -836,9 +836,9 @@ def blaming(contradiction: Contradiction) -> tuple[Phrase, Phrase]:
 
 
 def ruling_out(ruled: RuledOut) -> Phrase:
-    """Word what no answer set has, and that without the constraints beneath, one does."""
+    """Word what no answer set has, and that the constraints beneath together keep it out."""
     caveat = "" if ruled.minimal else CUT
-    words = f": no answer set has {sought(ruled)}; without these constraints together, one does"
+    words = f": no answer set has {sought(ruled)}; these constraints together keep it out"
     return said((Piece(RULED_OUT, Role.ERROR), Piece(words + caveat)))
 
 

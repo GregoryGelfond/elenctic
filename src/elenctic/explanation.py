@@ -398,12 +398,12 @@ class Contradiction:
 
 @dataclass(frozen=True, slots=True)
 class RuledOut:
-    """What no answer set has, though some has it without these `constraints` together.
+    """What no answer set has, which these `constraints` together keep out.
 
-    No answer set holds the `literals` and lacks the `lacking` ones; without the constraint and
-    choice-bound instances blamed, one does. Without any one of them some answer set is so, when
-    `minimal`; the search was cut before it could show that, otherwise. The `correction` is what to
-    drop for one, as a `Contradiction` has it.
+    No answer set holds the `literals` and lacks the `lacking` ones, though some would without
+    every constraint and choice bound; the instances blamed, together, are enough to keep it so.
+    When `minimal`, none of them can be spared; the search was cut before it could show that,
+    otherwise. The `correction` is what to drop for one that is so, as a `Contradiction` has it.
     """
 
     literals: Atoms

@@ -271,7 +271,7 @@ holds where it fires. [`blame.lp` and `ruled-out.lp`](examples.md) show each.
 | Line | Says |
 |---|---|
 | `blamed: these constraints together leave no answer set` | the instances beneath, together, leave no answer set; follows the `refutation:` line |
-| `ruled out: no answer set has p; without these constraints together, one does` | the instances beneath, together, keep `p` out of every answer set, though one would hold it without them |
+| `ruled out: no answer set has p; these constraints together keep it out` | the instances beneath, together, keep `p` out of every answer set; the correction names what to drop for one that has it |
 | `… ; the search was cut, so they may not be minimal` | a limit stopped the search before each instance was dropped in turn |
 | `:- p, q.  {X=a}` | a constraint instance, with its variables' values |
 | `needs 1..1, 0 of 2 candidates hold`, `needs 2..3, only 1 candidate`, `needs ..1, 2 of 3 candidates hold` | a choice instance, its bounds, and how many of the elements the grounding has for it hold |
@@ -659,7 +659,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Explanation` | why each root holds or not in a `Counterexample`: its `nodes` in first-visit order, each once; `minimality`, `max_depth`, `expanded`, the steps whose conditions are explained too, and `complete` when no node is `Unexpanded` |
 | `Explanations` | the `Explanation` or `Outranked` of `each` answer set the search read, in order, and the `Truncation` that `cut` it, if any |
 | `Contradiction` | no answer set exists, as its `refutation` says, and the `constraints` together are to blame, each a `Blamed`; `minimal` unless the search was cut before it could drop each in turn; its `correction` (a `Correction`, `None` when none was found) is what to drop for one |
-| `RuledOut` | no answer set holds the `literals` and lacks the `lacking`, but without the `constraints` together, each a `Blamed`, one does; `minimal` unless the search was cut before it could drop each in turn; its `correction` is what to drop for one, as a `Contradiction`'s is |
+| `RuledOut` | no answer set holds the `literals` and lacks the `lacking`, though some would without every constraint and choice bound; the `constraints`, each a `Blamed`, together keep it so; `minimal` unless the search was cut before it could drop each in turn; its `correction` is what to drop for one that is so, as a `Contradiction`'s is |
 | `Correction` | the `constraints`, each a `Blamed`, to drop together for an answer set, from the fewest constraints, then the fewest instances, the program's own objective aside; `optimal` unless the search was cut before it could prove so |
 | `Blamed` | an instance of an integrity constraint or bounded choice to blame: its `rule`, `substitution` and ground `instance`, a choice's `bounds`, and the `explanation` of why its body holds where it fires, in an answer set without the constraints blamed (`None` when none shows it firing) |
 | `Bounds` | a blamed choice instance's `lower` and `upper` bounds (`None` where it sets none), its `candidates` (the elements the grounding has for it) and how many of them are `held` where it fires (`None` with no such answer set) |

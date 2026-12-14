@@ -154,9 +154,23 @@ def test_the_text_says_what_no_answer_set_has_and_the_constraints_that_rule_it_o
     shown = "\n".join(
         why_lines("t.lp", "a", found, style, lambda _: None, spans=False, over=Range.ALL)
     )
-    assert "ruled out: no answer set has a; without these constraints together, one does" in shown
+    assert "ruled out: no answer set has a; these constraints together keep it out" in shown
     assert ":- a." in shown
     assert "its body holds where it fires" in shown
+
+
+def test_the_text_leaves_what_to_drop_to_a_correction_when_another_constraint_forbids_it() -> None:
+    found = why(Program("{ a }.\nb.\n:- a, b.\n:- a.\n"), A, index=1)
+    assert isinstance(found, RuledOut)
+    assert len(found.constraints) == 1
+    assert found.correction is not None
+    assert len(found.correction.constraints) == 2
+    shown = "\n".join(
+        why_lines("t.lp", "a", found, PLAIN_STYLE, lambda _: None, spans=False, over=Range.ALL)
+    )
+    assert "one does" not in shown
+    assert "these constraints together keep it out" in shown
+    assert "correction: dropping these together is enough" in shown
 
 
 def test_the_warrant_text_ends_with_the_constraints_that_rule_it_out() -> None:
