@@ -86,6 +86,10 @@ def test_two_instances_beat_the_three_an_interval_grounds_to() -> None:
     assert lines_of(corrected(text)) == [(4, "{X=1}"), (4, "{X=2}")]
 
 
+def test_a_rule_whose_head_is_true_is_no_constraint_to_drop() -> None:
+    assert [each.rule.text for each in corrected("#true.\na.\n:- a.\n").constraints] == [":- a."]
+
+
 def test_among_as_many_constraints_the_fewer_instances_win() -> None:
     text = "p(1..3).\nq(1..2).\n{ fix }.\n:- p(X), not fix.\n:- fix, q(Y).\n"
     assert lines_of(corrected(text)) == [(5, "{Y=1}"), (5, "{Y=2}")]

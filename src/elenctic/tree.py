@@ -67,7 +67,7 @@ def placed(location: Location) -> Span:
 
 
 def holds_flag(node: AST, key: str) -> bool:
-    """Say whether `node` holds a set flag under `key`: the `external` of a function."""
+    """Say whether `node` holds a set flag under `key`: a function's `external`, a boolean's."""
     return bool(getattr(node, key))
 
 
