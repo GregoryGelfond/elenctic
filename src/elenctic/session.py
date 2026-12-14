@@ -928,8 +928,11 @@ class Session(Grounded):
         """Rule out the literals no answer set holds, or else explain their absence from `first`."""
         if not never:
             return None
-        ruled = self.rule_out(frozenset(never), scenario, max_depth=max_depth)
-        return ruled or self.explain(never, first, max_depth=max_depth)
+
+        def ruled_out(one: Atoms) -> RuledOut | Ended | None:
+            return self.rule_out(one, scenario, max_depth=max_depth)
+
+        return _first_kept_out(never, ruled_out) or self.explain(never, first, max_depth=max_depth)
 
     def _entails_optimally(
         self, claim: Claim, entails: Entails, max_depth: int | Limit
@@ -944,8 +947,15 @@ class Session(Grounded):
         if not isinstance(found, tuple):
             return found
         at, answer_set, missing = found
-        ranked = self.outrank(frozenset(missing), claim.scenario, max_depth=max_depth)
-        ruled = ranked or self.rule_out(frozenset(missing), claim.scenario, max_depth=max_depth)
+
+        def kept_out(literals: Atoms) -> Outranked | RuledOut | Ended | None:
+            ranked = self.outrank(literals, claim.scenario, max_depth=max_depth)
+            return ranked or self.rule_out(literals, claim.scenario, max_depth=max_depth)
+
+        if entails.mode is Mode.BRAVE:
+            ruled = _first_kept_out(missing, kept_out)
+        else:
+            ruled = kept_out(frozenset(missing))
         return ruled or self.explain(
             missing, Counterexample(answer_set, at, read), max_depth=max_depth
         )
@@ -1018,6 +1028,18 @@ def _ranking(ranked: Outranked | RuledOut | None) -> tuple[Outranked | None, Rul
             return None, ranked
         case _:
             return None, None
+
+
+def _first_kept_out[K](missing: Sequence[Literal], kept: Callable[[Atoms], K]) -> K | None:
+    """Find what keeps the first missing literal out that something does.
+
+    A brave claim wants each literal in some answer set, so each is kept out on its own.
+    """
+    for literal in missing:
+        found = kept(frozenset({literal}))
+        if found is not None:
+            return found
+    return None
 
 
 def _node(explanation: Explanation, handle: Handle) -> Node:

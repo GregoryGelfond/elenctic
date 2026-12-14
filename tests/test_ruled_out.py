@@ -139,6 +139,30 @@ def test_a_failed_optimal_claim_no_answer_set_meets_is_ruled_out() -> None:
     assert isinstance(found.findings[1].evidence, RuledOut)
 
 
+def test_a_failed_brave_optimal_claim_is_evidenced_by_one_literal_it_lacks() -> None:
+    text = "1 { a; b; n } 1.\n#minimize { 1, a : a; 1, b : b }.\n% @expect sat\n"
+    program = Program(text + "% @brave optimal { a, b }\n", "t.lp")
+    report = check(program)
+    assert isinstance(report, Report)
+    found = evidenced(report, program, max_depth=3)
+    assert isinstance(found, Report)
+    evidence = found.findings[1].evidence
+    assert isinstance(evidence, Outranked)
+    assert evidence.literals == {A}
+
+
+def test_a_failed_brave_claim_is_ruled_out_one_literal_at_a_time() -> None:
+    program = Program("{ a; b }.\n:- a.\n:- b.\n% @expect sat\n% @brave { a, b }\n", "t.lp")
+    report = check(program)
+    assert isinstance(report, Report)
+    found = evidenced(report, program, max_depth=3)
+    assert isinstance(found, Report)
+    evidence = found.findings[1].evidence
+    assert isinstance(evidence, RuledOut)
+    assert evidence.literals == {A}
+    assert [each.rule.text for each in evidence.constraints] == [":- a."]
+
+
 def test_the_json_writes_a_ruled_out_atom_on_the_warrant() -> None:
     found = warranted("{ a }.\n:- a.\n", A)
     written = json.loads(inquiry_json("why", found, WhyExit.of(found)))["why"]["ruled_out"]
