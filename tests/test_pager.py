@@ -1,4 +1,4 @@
-"""The pager: text taller than the terminal goes through one, as git runs its pager."""
+"""The pager: text that fills the terminal goes through one, as git runs its pager."""
 
 import fcntl
 import io
@@ -102,7 +102,7 @@ def whole(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str
 
 
 @pytest.mark.parametrize("name", COMMANDS)
-def test_text_taller_than_the_terminal_goes_through_the_pager(
+def test_text_that_fills_the_terminal_goes_through_the_pager(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], shown: Shown, name: str
 ) -> None:
     argv = COMMANDS[name]

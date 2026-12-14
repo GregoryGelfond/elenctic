@@ -8,10 +8,10 @@ like a command is written `./why`.
 
 | Option | Meaning |
 |---|---|
-| `--format text\|json\|tui\|mermaid` | how to write the run: text (default), JSON, the [interactive view](#the-interactive-view), or, for `explain` and `why`, a [Mermaid flowchart](#the-mermaid-view) |
+| `--format text\|json\|tui\|mermaid` | how to write the run: text, JSON, the [interactive view](#the-interactive-view), or, for `explain` and `why`, a [Mermaid flowchart](#the-mermaid-view). The default is text, except that `explain`, `why` and `ask` open the interactive view on a terminal when the `tui` extra is installed |
 | `--short` | write each diagnostic on one line, in the gcc form ([diagnostics](#diagnostics)); text only, refused with JSON |
 | `--json` | write the run as JSON (same as `--format json`); refused with `--format text`, `tui` or `mermaid` |
-| `--no-pager` | write text taller than the terminal all at once. On a terminal (stdin and stdout), `test`, `explain`, `why` and `ask` show text taller than the screen through a pager, as git does: `$PAGER`, else `less`, run with `LESS=FRX` unless `LESS` is set; `PAGER=cat` or empty writes directly, and a pager that cannot start leaves the text written whole. A note on stderr follows a paged text. A pipe, a file, `--json`, `--format tui` and `--format mermaid` are never paged |
+| `--no-pager` | write text that fills the terminal all at once, not through a [pager](#the-pager); for `test`, `explain`, `why` and `ask` |
 | `-V`, `--version` | print the version and exit; stands before the command (below) |
 | `-v`, `--verbose` | list the claims that passed |
 | `--color WHEN` | color the text: `auto` (default), `always` or `never` |
@@ -161,6 +161,23 @@ note `1;32` (`PASS`, the `why:` and `ask:` headings), help `1;36` (the reserved-
 help:`), margin `1;34` (line numbers) and emphasis `1` (sources and the summary). Evidence adds
 aside `3`, italic (substitutions, guards, counts) and reference `2`, dim (a rule's line).
 
+### The pager
+
+On a terminal (stdin and stdout), `test`, `explain`, `why` and `ask` show text through a pager when
+it fills the terminal: as many rows as the terminal has, or more, a wrapped line counted as the rows
+it takes. The pager is the command in `$PAGER`, else `less`. It runs with `LESS=FRX` unless `LESS`
+is set, so `less` quits when the text fits one screen, keeps colors, and leaves the text on the
+screen. `PAGER=cat`, an empty `PAGER`, or a `PAGER` that is not a valid command line writes the text
+directly, as does a pager that cannot start. A pipe, a file, `--json`, `--format tui` and
+`--format mermaid` are never paged, and `--no-pager` stops paging.
+
+While the pager runs, elenctic ignores `SIGINT` and `SIGPIPE`, as git does: quitting the pager early
+does not change the command's exit code. After a paged text, stderr gets this note:
+
+```
+note: paged long output; `--format tui` (`elenctic[tui]`) browses it better, `--no-pager` writes it all
+```
+
 ### Evidence
 
 `explain` writes a block for each failed claim: `evidence:` and the claim, its place, the
@@ -243,6 +260,31 @@ glyph: `fa-database` (fact), `cod-symbol_method` (derived), `fa-random` (chosen,
 `cod-references` (shown above, `^` without icons), `fa-ellipsis_h` (not expanded, `...`),
 `fa-balance_scale` (outranked) and `fa-eye` (the counterexample, or an answer set `why` or `ask`
 names).
+
+### Blame and correction
+
+A program, or a scenario, with no answer set is explained by the integrity constraints and choice
+bounds that leave it none; a literal no answer set has, though some would without constraints, by
+the ones that rule it out. Both are lists of ground instances, each with the tree of why its body
+holds where it fires. [`blame.lp` and `ruled-out.lp`](examples.md) show each.
+
+| Line | Says |
+|---|---|
+| `blamed: these constraints together leave no answer set` | the instances beneath, together, leave no answer set; follows the `refutation:` line |
+| `ruled out: no answer set has p; without these constraints together, one does` | the instances beneath, together, keep `p` out of every answer set, though one would hold it without them |
+| `… ; the search was cut, so they may not be minimal` | a limit stopped the search before each instance was dropped in turn |
+| `:- p, q.  {X=a}` | a constraint instance, with its variables' values |
+| `needs 1..1, 0 of 2 candidates hold`, `needs 2..3, only 1 candidate`, `needs ..1, 2 of 3 candidates hold` | a choice instance, its bounds, and how many of the elements the grounding has for it hold |
+| `its body holds where it fires, without the constraints blamed:` | the tree of why its body holds, in an answer set without the constraints blamed |
+| `no answer set without the constraints blamed shows it firing` | no answer set without the constraints blamed has its body hold |
+| `correction: dropping these together is enough, with the fewest constraints, then instances` | the instances beneath, dropped together, leave an answer set, from the fewest constraints, then the fewest instances |
+| `correction: dropping the constraints blamed together is enough` | the correction is the instances blamed |
+| `correction: none found; the search was cut first` | a limit stopped the search before it found a correction |
+| `explained above` | an instance of the correction whose body the blame already explained |
+
+`why` of a program with no answer set exits `FAULT` (2), with or without blame. A `ruled out` result
+is an answer, and `why` exits `EXPLAINED` (0). `test` does not blame. In `--json` their kinds are `contradiction`,
+`ruled_out`, `correction` and `blamed`.
 
 ### The Mermaid view
 
@@ -393,7 +435,7 @@ that reads a derivable unshown literal gets a note in the report, which does not
 such a literal the same way, on stderr and in their `lints`.
 
 `@note` is ignored. `% @elenctic solver clingcon` (or `clingo`, the default) names the solver the
-contract is checked with; it needs clingcon, from `elenctic[theory,tui]`, and is a fault
+contract is checked with; it needs clingcon, from `elenctic[theory]`, and is a fault
 (`FAULT`, 2) when clingcon is not installed. A variable is a term of the program (`x`, `digit(s)`),
 an integer its value.
 
@@ -401,7 +443,7 @@ an integer its value.
 
 A cost is the minimized sum per priority level, as clingo reports it. A `#maximize` level is
 negated: `@cost { -5 }` claims that the optimum of a `#maximize` is 5. The `--json` costs and
-weights are clingo's too; only the text and the TUI show a `#maximize` level as it was written.
+weights are clingo's too; only the text and the interactive view show a `#maximize` level as it was written.
 
 ### Preconditions
 

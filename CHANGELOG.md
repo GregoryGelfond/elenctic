@@ -7,7 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
-- `test`, `explain`, `why` and `ask` show text taller than the terminal through a pager, as git
+- `test`, `explain`, `why` and `ask` show text that fills the terminal through a pager, as git
   does, when stdin and stdout are terminals: `$PAGER`, else `less`, with `LESS=FRX` unless `LESS` is
   set; `PAGER=cat` or empty writes directly. A note on stderr says that `--format tui` browses long
   output better. `--no-pager` writes it all. Pipes, files, `--json` and the other views are as before.
@@ -20,34 +20,34 @@ All notable changes are recorded here. The format follows
   instance (`Blamed`) of a subset-minimal set, shrunk within the search limits. A choice instance
   states its `Bounds` and its candidates, as `needs 1..1, 0 candidates` or `needs ..1, 2 of 3
   candidates hold`; each instance is explained where it fires, without the others blamed.
-  `Session.blame`. `why` still exits 2; `test` does not blame. In the text, `--json` and the TUI.
+  `Session.blame`. `why` still exits 2; `test` does not blame. In the text, `--json` and the interactive view.
 - A literal no answer set has, but some would without integrity constraints or choice bounds, is
   `RuledOut` by the instances blamed, each explained where it fires: in `why`'s warrant
   (`ruled_out`), in `why --answer-set K` in place of the explanation, and as the evidence of a failed
   `@brave` claim, or of an optimal claim no answer set meets, in `explain`. Over the optima, one a
   worse answer set has stays `Outranked`; one the rules alone keep out stays explained.
-  `Session.rule_out`. `why` exits 0. In the text, `--json` and the TUI.
+  `Session.rule_out`. `why` exits 0. In the text, `--json` and the interactive view.
 - A `Contradiction`, and a `RuledOut`, carry a `Correction`: the instances to drop together for an
   answer set, from the fewest constraints, then the fewest instances, whatever the program's own
   objective; `optimal` unless the search was cut first, `None` when it found none. Each is a
-  `Blamed`, explained where it fires. In the text, `--json` and the TUI; the text and the TUI
+  `Blamed`, explained where it fires. In the text, `--json` and the interactive view; the text and the interactive view
   do not repeat what the blame showed: a correction of the instances blamed is one line, and
   another instance explained as blamed keeps its line and points there.
 - `Session.expand(explanation, handle)` explains the `not` conditions of a step that holds too:
   `not p` as the absence of `p`, `not not p` as its presence, at the same counterexample and depth.
-  `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` TUI, `x` on a step.
-  The TUI footer fits the terminal's width, keeping `?`, Esc and `q`.
+  `Explanation.expanded` and `why(…, expanded=…)` carry the request; in the `why` interactive view, `x` on a step.
+  The interactive view's footer fits the terminal's width, keeping `?`, Esc and `q`.
 - `why PATH --answer-set K` with no `QUERY` explains the atoms the answer set shows, as `#show`
   selects them; `--answer-set all` explains in every answer set the search reads, a cut search
   exiting 1. `why(program, None, index=…)`, `Index.EVERY`, `Explanations` and
-  `Session.counterexamples`. In the text, `--json`, Mermaid and the TUI alike.
+  `Session.counterexamples`. In the text, `--json`, Mermaid and the interactive view alike.
 - `why --over optimal` says when the objective is why the optima lack an atom, or hold the atom
   of a `not`: `why LITERAL --answer-set K` shows an `Outranked` result, as `test` does, in place
   of the explanation, over the K-th optimal answer set, unless another optimum gives the literal
   too; `why QUERY` of one literal, or of `not` and a literal, shows its ranking after its
   witnesses. `why(…, index=k)` takes `Not(literal)`, `Outranked` is a result of it, `Outranked.lacking`
   lists the atoms a ranking wants absent, `Warrant.outranked` holds the ranking of a warrant, and
-  `Session.outrank` takes `lacking` and `against`. In the text and the TUI alike, and in `--json`.
+  `Session.outrank` takes `lacking` and `against`. In the text and the interactive view alike, and in `--json`.
 - `Sense`, `Outranked.senses` and `Paid.maximized`: which way each priority optimizes, and
   whether a weak constraint was written as a `#maximize`. In `--json` they are `senses` and
   `maximized`; weights and costs there stay clingo's minimized sums.
@@ -55,18 +55,18 @@ All notable changes are recorded here. The format follows
   `not explained`: their value is the least or greatest weight in clingo's order of terms, `#sup`
   and `#inf` when they count nothing, against their guards, with the elements they count and
   those they could. `Extremum` is that reason, its `value` a term; in `--json` its kind is
-  `extremum`, its `value` a string. In the text and the TUI alike.
+  `extremum`, its `value` a string. In the text and the interactive view alike.
 - An atom no rule instance can derive is no longer a bare leaf: under it, each rule whose head
   matches the atom shows the first literal of its body that never holds, under what every way of
   getting there binds alike (`line 4: no instance, 5 > lim never holds`), and the atoms that
   literal needs are explained in turn, as deep as `--max-depth` allows. `Uninstantiated` is
   that reason; in `--json` its kind is `uninstantiated`. A rule whose head grounding cannot
-  match is `not explained`. In the text and the TUI alike.
+  match is `not explained`. In the text and the interactive view alike.
 - An atom that holds by other rule instances too draws each as a line of its own beneath its
   reasons (`also: p :- b.     line 3`), not expanded, up to five and then `and N more
   alternatives`: each is a derivation that does not rest on the atom, directly or through a loop.
   `Node.alternatives` lists them as the reasons they would be (`Support`, unexpanded); in
-  `--json` they are `alternatives`, all of them. In the text and the TUI alike, which draw one tree.
+  `--json` they are `alternatives`, all of them. In the text and the interactive view alike, which draw one tree.
 - `--format mermaid` of `explain` and `why` writes the explanations as a Mermaid `flowchart TD`, a
   node for each atom or rule instance however many reasons it serves, an alternative's arrow
   dotted: one explanation is the chart, several (a warrant's witnesses, the failed claims of
@@ -81,9 +81,9 @@ All notable changes are recorded here. The format follows
 - A disjunctive head is no longer explained as a choice: a disjunct that holds is a disjunct, not
   chosen, and one that does not is a disjunct another holds in place of, with how many of its
   disjuncts hold. `Disjunct` is that reason, on either side, marked `fa-code_fork`; in `--json` its
-  kind is `"disjunct"`, where it was `"chosen"` or `"not_chosen"`. In the text and the TUI alike.
+  kind is `"disjunct"`, where it was `"chosen"` or `"not_chosen"`. In the text and the interactive view alike.
 - An outranked result shows a priority that only `#maximize` writes as it was written: its costs
-  and what each weak constraint adds are gains, in the text and the TUI alike. A priority that
+  and what each weak constraint adds are gains, in the text and the interactive view alike. A priority that
   `#maximize` shares with `#minimize` or `:~` keeps clingo's sums, and says so.
 
 ### Fixed
