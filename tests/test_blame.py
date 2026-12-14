@@ -92,6 +92,24 @@ def test_a_choice_whose_candidates_are_ruled_out_is_blamed_with_the_constraints(
     assert needs(choice.bounds) == "needs 1..1, 0 of 2 candidates hold"
 
 
+def test_a_choice_needs_the_greater_of_two_lower_bounds() -> None:
+    (each,) = blamed("2 <= { a } >= 1.\na.\n").constraints
+    assert each.bounds is not None
+    assert needs(each.bounds).startswith("needs 2.., only 1 candidate")
+
+
+def test_a_choice_allows_the_lesser_of_two_upper_bounds() -> None:
+    (each,) = blamed("2 >= { a; b; c } <= 3.\na.\nb.\nc.\n").constraints
+    assert each.bounds is not None
+    assert each.bounds.upper == 2
+
+
+def test_a_choice_bound_that_is_no_number_is_shown_as_written() -> None:
+    (each,) = blamed("z <= { a }.\n").constraints
+    assert each.bounds == Bounds(Function("z"), None, 1, 0)
+    assert needs(each.bounds) == "needs z.., 0 of 1 candidate hold"
+
+
 def test_a_choice_whose_upper_bound_is_exceeded_says_how_many_hold() -> None:
     (each,) = blamed("c(1;2;3).\n{ a(X) : c(X) } 1.\na(1).\na(2).\n").constraints
     assert each.bounds == Bounds(None, 1, 3, 2)
@@ -212,7 +230,7 @@ def test_limits_are_read_from_each_operator_of_a_guard() -> None:
     assert limits_of((Guard(">=", left=False),), term(None, 1)) == (1, None)
     assert limits_of((Guard("=", left=False),), term(None, 4)) == (4, 4)
     named = Function("", [Function("", []), Function("", [String("x")])])
-    assert limits_of((Guard("<=", left=False),), named) == (None, None)
+    assert limits_of((Guard("<=", left=False),), named) == (None, String("x"))
 
 
 def test_the_text_view_states_the_bounds_and_the_body_that_holds() -> None:

@@ -657,6 +657,9 @@
               "type": "integer"
             },
             {
+              "type": "string"
+            },
+            {
               "type": "null"
             }
           ]
@@ -665,6 +668,9 @@
           "oneOf": [
             {
               "type": "integer"
+            },
+            {
+              "type": "string"
             },
             {
               "type": "null"

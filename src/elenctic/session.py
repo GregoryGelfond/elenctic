@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from functools import cache, partial
 from typing import Final, override
 
-from clingo import Function, SymbolType
+from clingo import Function, Number, SymbolType
 from clingo import Model as ClingoModel
 from clingo.ast import AST
 
@@ -1072,27 +1072,41 @@ def _unswitched() -> Fault:
     return Fault(Locus.REQUEST, ())
 
 
-def limits_of(guards: Sequence[Guard], terms: Symbol) -> tuple[int | None, int | None]:
+def limits_of(
+    guards: Sequence[Guard], terms: Symbol
+) -> tuple[int | Symbol | None, int | Symbol | None]:
     """Read the least and most elements a choice instance allows from its ground guard terms.
 
-    `terms` are written as `guard_terms` writes them, left then right; a bound that is not a
-    number sets no limit.
+    `terms` are written as `guard_terms` writes them, left then right. Of two lower bounds the
+    greater holds, of two upper ones the lesser, in clingo's order of terms; a bound that is not a
+    number is kept as written.
     """
-    lower: int | None = None
-    upper: int | None = None
+    lowers: list[Symbol] = []
+    uppers: list[Symbol] = []
     for guard in guards:
         (value,) = terms.arguments[0 if guard.left else 1].arguments
-        if value.type is not SymbolType.Number:
-            continue
-        bound = value.number
-        match guard.operator:
-            case ">=" | ">":
-                lower = bound + (guard.operator == ">")
-            case "<=" | "<":
-                upper = bound - (guard.operator == "<")
-            case _:
-                lower = upper = bound
-    return lower, upper
+        strict = guard.operator in {">", "<"}
+        if guard.operator in _AT_LEAST:
+            lowers.append(_past_by(value, strict))
+        if guard.operator in _AT_MOST:
+            uppers.append(_past_by(value, -strict))
+    return _limit(max(lowers, default=None)), _limit(min(uppers, default=None))
+
+
+_AT_LEAST: Final = frozenset({">=", ">", "="})
+"""The operators of a guard that bounds a choice from below."""
+_AT_MOST: Final = frozenset({"<=", "<", "="})
+"""The operators of a guard that bounds a choice from above."""
+
+
+def _past_by(value: Symbol, step: int) -> Symbol:
+    """Move a number bound `step` along, as a strict guard does; a bound that is no number stays."""
+    return Number(value.number + step) if value.type is SymbolType.Number else value
+
+
+def _limit(bound: Symbol | None) -> int | Symbol | None:
+    """Read a bound as a number where it is one, else as the term it is."""
+    return bound.number if bound is not None and bound.type is SymbolType.Number else bound
 
 
 def _none(_at: int, _answer_set: AnswerSet) -> bool:

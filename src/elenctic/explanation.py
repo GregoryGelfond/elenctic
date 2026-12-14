@@ -340,13 +340,14 @@ class Outranked:
 class Bounds:
     """The bounds a choice instance's head must meet, and how many of its elements count.
 
-    `lower` and `upper` are the least and most elements it allows, `None` where it sets none.
+    `lower` and `upper` are the least and most elements it allows, `None` where it sets none, and
+    the term as written where it is no number.
     `candidates` are the elements the grounding has for the instance; `held`, in the answer set
     the blame is witnessed in, are those that hold there, the count the bounds judge.
     """
 
-    lower: int | None
-    upper: int | None
+    lower: int | Symbol | None
+    upper: int | Symbol | None
     candidates: int
     held: int | None = None
 
