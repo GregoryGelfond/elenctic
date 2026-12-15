@@ -20,6 +20,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.events import Resize
 from textual.screen import ModalScreen, Screen
+from textual.widget import Widget
 from textual.widgets import Footer, Input, Static, Tree
 from textual.widgets._footer import FooterKey
 
@@ -149,6 +150,7 @@ class Viewer(App[None]):
 
     def search[Found](
         self,
+        owner: Widget,
         work: Callable[[], Found],
         found: Callable[[Found], Awaitable[None]],
         undo: Callable[[], None],
@@ -156,11 +158,12 @@ class Viewer(App[None]):
         """Call the library off the UI thread, after any call before it, and apply what it found.
 
         Nothing is applied once the call is cancelled; `undo` takes back the waiting it showed.
+        The call is the `owner`'s worker, so it ends with the owner, the view that asked for it.
         """
         search = _Search(Event(), undo)
         self.searches.append(search)
         self._noted()
-        self.run_worker(self._searched(search, work, found))
+        owner.run_worker(self._searched(search, work, found))
 
     async def _searched[Found](
         self, search: _Search, work: Callable[[], Found], found: Callable[[Found], Awaitable[None]]
@@ -172,6 +175,8 @@ class Viewer(App[None]):
                 result = await asyncio.to_thread(call, work, search.stop)
         except asyncio.CancelledError:
             search.stop.set()
+            if search in self.searches:
+                self.searches.remove(search)
             raise
         if search.stop.is_set():
             return
@@ -331,7 +336,16 @@ class Outline(Tree[Row]):
             self.show(rows, node)
             self.recited()
 
-        self.viewer.search(partial(self.view.evidence, block, depth, frozenset()), found, undo)
+        self._find(partial(self.view.evidence, block, depth, frozenset()), found, undo)
+
+    def _find[Found](
+        self,
+        work: Callable[[], Found],
+        found: Callable[[Found], Awaitable[None]],
+        undo: Callable[[], None],
+    ) -> None:
+        """Call the library for this outline: the call ends with it, whatever is asked."""
+        self.viewer.search(self, work, found, undo)
 
     def recited(self) -> None:
         """Show again what the selected row cites, now that rows have come in beneath it."""
@@ -386,7 +400,7 @@ class Outline(Tree[Row]):
             undo()
             await self.viewer.push_screen(Viewing(view, self.style, self.viewer))
 
-        self.viewer.search(partial(made, asking), found, undo)
+        self._find(partial(made, asking), found, undo)
 
     def _first(self, handle: str, block: int) -> Node | None:
         return next(
@@ -483,7 +497,7 @@ class Outline(Tree[Row]):
         """Find a block again, at a depth, the conditions of the atoms `opened` explained too."""
         undo = self._waiting(held.holder, held.block)
         found = partial(self._deepened, held, (depth, opened), undo)
-        self.viewer.search(partial(self.view.evidence, held.block, depth, opened), found, undo)
+        self._find(partial(self.view.evidence, held.block, depth, opened), found, undo)
 
     async def _deepened(
         self,

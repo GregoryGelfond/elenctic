@@ -54,7 +54,9 @@ from test_explain_properties import ATOMS, RULES
 
 textual = pytest.importorskip("textual")
 
+from textual.dom import DOMNode  # noqa: E402
 from textual.pilot import Pilot  # noqa: E402
+from textual.widget import Widget  # noqa: E402
 from textual.widgets import Footer, Static  # noqa: E402
 from textual.widgets._footer import FooterKey  # noqa: E402
 
@@ -1639,6 +1641,100 @@ def test_a_call_cancelled_before_it_ends_is_never_applied(
 
     drive(view, style, act)
     assert seen == [True, False, 2, True]
+
+
+def test_a_call_finishing_after_its_view_is_popped_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = Gate(heeds=False)
+    view, style = _gated(monkeypatch, gate)
+    seen: list[object] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        await pilot.press("l", "j", "j", "l")
+        await _started(gate)
+        await app.pop_screen()
+        gate.through.set()
+        await asyncio.to_thread(gate.ended.wait)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        seen.extend([app.is_running, app.searches])
+
+    drive(view, style, act)
+    assert seen == [True, []]
+
+
+def test_a_call_running_when_its_view_is_popped_is_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = Gate(heeds=True)
+    view, style = _gated(monkeypatch, gate)
+    seen: list[bool] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        await pilot.press("l", "j", "j", "l")
+        await _started(gate)
+        await app.pop_screen()
+        try:
+            seen.append(await asyncio.to_thread(gate.ended.wait, 5))
+        finally:
+            gate.through.set()
+
+    drive(view, style, act)
+    assert seen == [True]
+
+
+def test_a_cancelled_call_still_running_ends_with_its_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = Gate(heeds=False)
+    view, style = _gated(monkeypatch, gate)
+    seen: list[object] = []
+
+    async def act(pilot: Pilot[None]) -> None:
+        app = pilot.app
+        assert isinstance(app, Viewer)
+        await pilot.press("l", "j", "j", "l")
+        await _started(gate)
+        await pilot.press("escape")
+        await app.pop_screen()
+        gate.through.set()
+        await asyncio.to_thread(gate.ended.wait)
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        seen.extend([app.is_running, app.searches])
+
+    drive(view, style, act)
+    assert seen == [True, []]
+
+
+def test_a_call_finishing_as_the_app_closes_touches_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gate = Gate(heeds=False)
+    view, style = _gated(monkeypatch, gate)
+    pruning = Viewer._prune  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
+
+    async def prune(app: Viewer, *nodes: Widget, parent: DOMNode | None = None) -> None:
+        """Let the call finish just after a view is pruned, before the app is done closing."""
+        await pruning(app, *nodes, parent=parent)
+        if any(isinstance(node, Viewing) for node in nodes):
+            gate.through.set()
+            await asyncio.to_thread(gate.ended.wait)
+            await app.workers.wait_for_complete()
+
+    monkeypatch.setattr(Viewer, "_prune", prune)
+
+    async def act(pilot: Pilot[None]) -> None:
+        await pilot.press("l", "j", "j", "l")
+        await _started(gate)
+
+    app = drive(view, style, act)
+    assert (gate.ended.is_set(), app.searches) == (True, [])
 
 
 def test_ctrl_c_quits_while_the_library_is_finding(monkeypatch: pytest.MonkeyPatch) -> None:
