@@ -15,8 +15,19 @@ from clingo import Control, Symbol
 from clingo.ast import AST
 
 from elenctic import tree
-from elenctic.clauses import Clause, Form, Kind, Part, global_names_in, is_relaxed, tuple_text
+from elenctic.clauses import (
+    Clause,
+    Form,
+    Guard,
+    Kind,
+    Part,
+    atom_of,
+    global_names_in,
+    is_relaxed,
+    tuple_text,
+)
 from elenctic.relaxation import Reading
+from elenctic.spans import diagnose
 from elenctic.substitution import Substitution
 from elenctic.terms import Variable
 
@@ -70,6 +81,50 @@ def attempts(reading: Reading, possible: Iterable[Symbol]) -> Attempts:
     for atom in possible:
         by_name.setdefault(atom.name, []).append(atom)
     return Attempts(reading, {name: tuple(found) for name, found in by_name.items()})
+
+
+def sum_binding(body: tuple[Part, ...], at: int, guard: Guard) -> tuple[str, frozenset[str]] | None:
+    """Name the term a sum binds and its variables, if its guard variable would otherwise be unsafe.
+
+    Ordinary literals can bind the variable in either order. Among aggregates assigning
+    the same variable, the first binds it and the others compare with that value.
+    """
+    part = body[at]
+    if part.negations or guard.operator != "=":
+        return None
+    side = tree.child(atom_of(part), "left_guard" if guard.left else "right_guard")
+    term = tree.child(side, "term")
+    names = set(global_names_in(term, _EVERY))
+    return (str(term), frozenset(names)) if names and _binds(body, at, names) else None
+
+
+def _binds(body: tuple[Part, ...], at: int, names: set[str]) -> bool:
+    """Check the guard against the literals that can bind its variables independently."""
+    support: list[str] = []
+    for index, part in enumerate(body):
+        if part.kind is Kind.AGGREGATE and (
+            index >= at or names.isdisjoint(global_names_in(part.node, _EVERY))
+        ):
+            continue
+        if is_relaxed(part):
+            support.append(str(part.node))
+    return _unsafe(names, support)
+
+
+def _unsafe(names: set[str], support: list[str]) -> bool:
+    """Check safety without instantiating rules. Other guards may have left other names unsafe."""
+    rule = f"bound({','.join(sorted(names))}) :- {', '.join(support)}."
+    messages: list[str] = []
+    control = Control(["--warn=none"], logger=lambda _code, message: messages.append(message))
+    control.add("check", [], rule)
+    try:
+        control.ground([])
+    except RuntimeError:
+        notes = {item.message for item in diagnose("".join(messages))}
+        if "unsafe variables in:" not in notes:
+            raise
+        return any(f"'{name}' is unsafe" in notes for name in names)
+    return False
 
 
 def _name(head: AST) -> str:

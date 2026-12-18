@@ -1,15 +1,25 @@
 """What holds in one answer set: atoms, the literals of an instance's body, its aggregates."""
 
 import operator
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Protocol
 
-from elenctic.clauses import Instance, Kind, Part
+from elenctic.clauses import EXTREMA, Guard, Instance, Kind, Part
 from elenctic.instances import Element, Instances
+from elenctic.instantiation import sum_binding
 from elenctic.literals import Infimum, Number, Supremum, Symbol, integer
 
-_COMPARE: Final[Mapping[str, Callable[[Symbol, Symbol], bool]]] = {
+_MODULUS: Final = 2**32
+_LEAST: Final = -(_MODULUS // 2)
+_GREATEST: Final = -_LEAST - 1
+
+
+class _Comparison(Protocol):
+    def __call__[T: (int, Symbol)](self, left: T, right: T, /) -> bool: ...
+
+
+_COMPARE: Final[Mapping[str, _Comparison]] = {
     "=": operator.eq,
     "!=": operator.ne,
     "<": operator.lt,
@@ -30,7 +40,7 @@ class Value:
 
     counted: tuple[Element, ...]
     missing: tuple[Element, ...]
-    value: Symbol
+    value: int | Symbol
     holds: bool
     guard: str
 
@@ -81,13 +91,9 @@ class Holding:
             )
         )
         missing = tuple(e for e in elements if e not in counted)
-        value = _aggregate_value(part.function, counted)
         bounds = [b for side in instance.body[at].arguments for b in side.arguments]
-        holds = all(
-            _COMPARE[guard.operator](value, bound)
-            for guard, bound in zip(part.guards, bounds, strict=True)
-        )
-        guard = ", ".join(f"{g.operator} {b}" for g, b in zip(part.guards, bounds, strict=True))
+        total = _aggregate_value(part, counted)
+        value, holds, guard = _guarded(instance.clause.body, at, total, bounds)
         return Value(counted, missing, value, holds, guard)
 
     def counted_atoms(self, instance: Instance, at: int, part: Part) -> list[Symbol]:
@@ -101,21 +107,75 @@ class Holding:
         ]
 
 
-def _aggregate_value(function: str, counted: Sequence[Element]) -> Symbol:
+def _satisfies(value: int | Symbol, relation: str, bound: Symbol) -> bool:
+    """Compare integers directly and other terms in the order of the grounder."""
+    compare = _COMPARE[relation]
+    if isinstance(value, int):
+        number = integer(bound)
+        if number is not None:
+            return compare(value, number)
+        # All integers have the same order relative to a nonnumeric term.
+        return compare(Number(0), bound)
+    return compare(value, bound)
+
+
+def _guarded(
+    body: tuple[Part, ...], at: int, total: int | Symbol, bounds: Sequence[Symbol]
+) -> tuple[int | Symbol, bool, str]:
+    """Test each guard against the value it reads. A sum can bind one side and compare the other."""
+    part = body[at]
+    value, bindings = _sum_values(body, at, total)
+    checks: list[bool] = []
+    comparisons: list[str] = []
+    assignments: list[str] = []
+    for guard, bound in zip(part.guards, bounds, strict=True):
+        if guard in bindings:
+            term, assigned = bindings[guard]
+            checks.append(_satisfies(assigned, guard.operator, bound))
+            assignments.append(f"assigns {term} = {assigned}")
+        else:
+            checks.append(_satisfies(value, guard.operator, bound))
+            comparisons.append(f"{guard.operator} {bound}")
+    return value, all(checks), ", ".join([*comparisons, *assignments])
+
+
+def _sum_values(
+    body: tuple[Part, ...], at: int, total: int | Symbol
+) -> tuple[int | Symbol, dict[Guard, tuple[str, int]]]:
+    """Keep the comparison value and name any binding that needs a different value."""
+    part = body[at]
+    if not isinstance(total, int) or part.function == "count" or _LEAST <= total <= _GREATEST:
+        return total, {}
+    limited = min(_GREATEST, max(_LEAST, total))
+    assigned = (total - _LEAST) % _MODULUS + _LEAST
+    bindings: dict[Guard, tuple[str, int]] = {}
+    bound: set[str] = set()
+    for guard in part.guards:
+        if (binding := sum_binding(body, at, guard)) is None:
+            continue
+        term, names = binding
+        # A later guard on a variable this sum already bound compares with that value.
+        if bound.isdisjoint(names):
+            bindings[guard] = (term, assigned)
+            bound.update(names)
+    if bindings and len(bindings) == len(part.guards):
+        return assigned, {}
+    return limited, bindings
+
+
+def _aggregate_value(part: Part, counted: Sequence[Element]) -> int | Symbol:
     """Evaluate an aggregate as clingo does, over the distinct tuples of the elements it counts.
 
     `#min` and `#max` compare the first term of each tuple in clingo's order of terms, and are
     `#sup` and `#inf` over none; `#sum` and `#sum+` add the integer ones, `#sum+` the positive.
     """
     tuples = {element.terms for element in counted}
+    if part.function == "count":
+        return len(tuples)
     weights = [t[0] for t in tuples if t]
-    match function:
-        case "count":
-            return Number(len(tuples))
-        case "min":
+    if part.function in EXTREMA:
+        if part.function == "min":
             return min(weights, default=Supremum)
-        case "max":
-            return max(weights, default=Infimum)
-        case _:
-            numbers = [n for w in weights if (n := integer(w)) is not None]
-            return Number(sum(n for n in numbers if function == "sum" or n > 0))
+        return max(weights, default=Infimum)
+    numbers = (n for w in weights if (n := integer(w)) is not None)
+    return sum(n for n in numbers if part.function == "sum" or n > 0)

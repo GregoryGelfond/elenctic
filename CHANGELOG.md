@@ -9,6 +9,7 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - Queries no longer report hidden literals when the program has only term forms of `#show`.
   In that case `Shown.restricted` is false.
+- Explanations of `#sum` and `#sum+` no longer fail when the sum exceeds the signed 32-bit range.
 
 ## [1.2.0] - 2026-12-14
 

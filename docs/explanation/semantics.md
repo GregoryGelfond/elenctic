@@ -110,6 +110,10 @@ explained. An aggregate is evaluated as clingo evaluates it, over the distinct t
 elements whose condition holds: `#count` counts them, `#sum` and `#sum+` add the integer weights
 (`#sum+` the positive), and `#min` and `#max` take the least or greatest first term in clingo's
 order of terms (`#inf`, integers, then the other terms, `#sup`), `#sup` and `#inf` when none
+holds. If a sum falls outside the signed 32-bit range, a comparison uses the nearer limit.
+When the sum binds a variable, the explanation gives the ground value assigned to it.
+If one guard binds a variable and the other compares the sum, the explanation gives the
+comparison value and names the assignment in the guard text.
 holds. `max_depth` bounds absences only;
 a support is shown in full.
 

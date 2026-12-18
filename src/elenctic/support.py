@@ -14,7 +14,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from elenctic.clauses import EXTREMA, Form, Instance, Kind, Part, atom_of, ground_text
+from elenctic.clauses import Form, Instance, Kind, Part, atom_of, ground_text
 from elenctic.determination import Valuation
 from elenctic.explanation import (
     Aggregate,
@@ -452,9 +452,9 @@ class _Explainer:
         text = ground_text(atom_of(part), values_of(instance))
         cited = (instance.clause.rule, instance.substitution, self._writer.text(instance), text)
         reason = (
-            Extremum(*cited, found.value, found.guard)
-            if part.function in EXTREMA
-            else Aggregate(*cited, found.value.number, found.guard)
+            Aggregate(*cited, found.value, found.guard)
+            if isinstance(found.value, int)
+            else Extremum(*cited, found.value, found.guard)
         )
         return Node(
             handle, text, holds=found.holds, reason=reason, children=self._handles(unique)

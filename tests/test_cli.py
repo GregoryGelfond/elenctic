@@ -2284,6 +2284,29 @@ def test_an_ascii_stdout_keeps_the_verdict_and_escapes_what_it_cannot_encode(
     assert "\\u2014" in written.getvalue().decode("ascii")
 
 
+@pytest.mark.parametrize(
+    ("body", "guard"),
+    [
+        ("0 <= #sum {2147483647; 1}", ">= 0"),
+        ("V = #sum {2147483647,a; 2147483647,b; 2,c} >= 1", ">= 1, assigns V = 0"),
+    ],
+)
+def test_why_explains_a_sum_above_the_integer_range(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], body: str, guard: str
+) -> None:
+    path = write(tmp_path, "sum.lp", f"p :- {body}.\n")
+    args = ("why", path, "p", "--answer-set", "1")
+    code, text = run(capsys, *args)
+    assert code == 0
+    assert f"is 2147483647, needs {guard}" in text
+    code, out = run(capsys, *args, "--json")
+    assert code == 0
+    root, total = json.loads(out)["why"]["nodes"]
+    assert root["children"] == [total["handle"]]
+    reason = total["reason"]
+    assert (reason["kind"], reason["value"], reason["guard"]) == ("aggregate", 2**31 - 1, guard)
+
+
 def test_why_claims_no_least_depth_for_an_explanation_with_a_step_it_could_not_explain(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
