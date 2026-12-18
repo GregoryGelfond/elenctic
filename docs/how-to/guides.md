@@ -111,8 +111,8 @@ reference](../reference/reference.md#the-interactive-view) lists every key.
 
 Add `--shown-only` to `elenctic explain` or `elenctic why`, or press `o` in the interactive view.
 The tree then draws only the atoms `#show` selects, and what lies beneath a hidden atom in its
-place. `--format json` is unchanged and `--format mermaid` refuses the flag; [the
-reference](../reference/reference.md#command-line) lists what it always draws.
+place. The [reference](../reference/reference.md#command-line) lists which views accept the flag
+and what they always draw.
 [`orders.lp`](../reference/examples.md) shows the tree of an explanation go from five lines to two.
 
 ## Read long output

@@ -9,6 +9,9 @@ All notable changes are recorded here. The format follows
 ### Added
 - `ask` takes `--assuming` to answer a query under the same assumptions as `why`.
 
+### Changed
+- `explain` and `why` now refuse `--shown-only` with `--format json` or `--json`.
+
 ### Fixed
 - Queries no longer report hidden literals when the program has only term forms of `#show`.
   In that case `Shown.restricted` is false.

@@ -1682,8 +1682,9 @@ def _refusal(arguments: argparse.Namespace, named: str, *, terminal: bool) -> Fa
     if named == View.MERMAID and arguments.command in {"test", "ask"}:
         message = f"`--format mermaid` draws explanations, and `{arguments.command}` gives none"
         return Fault(Locus.REQUEST, (failure(None, message, help=(_DRAWN,)),))
-    if named == View.MERMAID and arguments.shown_only:
-        message = "`--shown-only` has no effect with `--format mermaid`, which draws every atom"
+    if named in {View.MERMAID, View.JSON} and getattr(arguments, "shown_only", False):
+        verb = "draws" if named == View.MERMAID else "includes"
+        message = f"`--shown-only` has no effect with `--format {named}`, which {verb} every atom"
         return Fault(Locus.REQUEST, (failure(None, message, help=(_SHOWN,)),))
     return _tui_refusal(terminal=terminal) if named == View.TUI else None
 
@@ -1693,7 +1694,7 @@ _DRAWN: Final = "use `explain` or `why`, or write `--format text`"
 
 
 _SHOWN: Final = "drop `--shown-only`, or write `--format text` or `--format tui`"
-"""The help of a refusal to draw only the shown atoms in a chart."""
+"""The help when a view includes every atom."""
 
 
 def _conflicting(arguments: argparse.Namespace) -> Diagnostic | None:

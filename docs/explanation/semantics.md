@@ -114,7 +114,7 @@ holds. If a sum falls outside the signed 32-bit range, a comparison uses the nea
 When the sum binds a variable, the explanation gives the ground value assigned to it.
 If one guard binds a variable and the other compares the sum, the explanation gives the
 comparison value and names the assignment in the guard text.
-holds. `max_depth` bounds absences only;
+`max_depth` bounds absences only;
 a support is shown in full.
 
 **Absence is complete over the candidates.** The candidates for an atom are the ground instances of
@@ -142,11 +142,9 @@ same model, and each mark, style, word and order comes from one legend; a view d
 things go. So they list an answer set in one order, and a finding and its evidence word a refutation
 alike. A difference between two views is a fault in a view, not in what was found.
 
-**A view filter changes what is drawn, not what was found.** `--shown-only` leaves out the atoms
-`#show` does not select and draws what lies beneath them in their place, so a tree that runs
-through helper predicates reads in the vocabulary the program shows. The explanation and its
-JSON are the same with it and without it. An atom that does not hold is drawn whether it is shown
-or not, and so are a root and an aggregate. Mermaid refuses the filter, as it draws every atom.
+**A view filter preserves the explanation.** [`--shown-only`](../reference/reference.md#command-line)
+draws the steps beneath a hidden atom in its place, so a tree that runs through helper predicates
+reads in the vocabulary the program shows.
 
 **The interactive view is the preferred reader of a tree.** A run can write several trees, one for
 each failed claim or witness, and one tree can run past the screen. The interactive view folds
