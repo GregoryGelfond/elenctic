@@ -380,19 +380,32 @@ def test_a_with_file_is_read_before_the_case_as_clingo_reads_the_files_it_is_giv
     assert f"note: constant also defined here\n --> {library}:1:1\n" in err
 
 
+@pytest.mark.parametrize(("source", "atom"), [("{ a }. b. #show a/0.", "b"), ("a. #show.", "a")])
 @pytest.mark.parametrize("command", ["ask", "why"])
 def test_a_question_reading_a_literal_show_hides_notes_it_on_stderr_and_in_its_json(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, source: str, atom: str
 ) -> None:
-    path = write(tmp_path, "p.lp", "{ a }. b.\n#show a/0.\n")
-    hidden = "reads `b/0`, which the program can derive and does not `#show`"
-    code, out, err = run_both(capsys, "--color", "never", command, path, "b")
+    path = write(tmp_path, "p.lp", source)
+    hidden = f"reads `{atom}/0`, which the program can derive and does not `#show`"
+    code, out, err = run_both(capsys, "--color", "never", command, path, atom)
     assert code == 0
     assert err == f"note: {hidden}\n"
     assert "= answer: yes" in out
-    code, out, err = run_both(capsys, command, path, "b", "--json")
+    code, out, err = run_both(capsys, command, path, atom, "--json")
     (lint,) = json.loads(out)[command]["lints"]
     assert (code, lint["severity"], lint["message"]) == (0, "note", hidden)
+
+
+@pytest.mark.parametrize("term", ["b : a", "b"])
+def test_ask_gives_no_note_for_a_term_show(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], term: str
+) -> None:
+    path = write(tmp_path, "p.lp", f"a. #show {term}.\n")
+    code, out, err = run_both(capsys, "ask", path, "a")
+    assert (code, err) == (0, "")
+    assert "= answer: yes" in out
+    code, out, err = run_both(capsys, "ask", path, "a", "--json")
+    assert (code, err, json.loads(out)["ask"]["lints"]) == (0, "", [])
 
 
 @pytest.mark.parametrize(

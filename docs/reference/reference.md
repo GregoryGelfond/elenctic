@@ -544,7 +544,7 @@ Each name in `elenctic.__all__`, once; a test fails on a name that has no row.
 | `Keep` | which symbol sets of each answer set to retain for literal conversion (`atoms`, `shown`) |
 | `Cut` | the function a search asks whether to stop: a `Truncation`, or `None` to go on |
 | `Facts` | what the grounded program says about itself, against which a contract is checked |
-| `Shown` | the predicates an unconditional `#show` selects; with no `#show` every atom is shown; a conditional or variable `#show` names none |
+| `Shown` | the signatures covered by the check for hidden literals. Only a signature `#show` (including `#show.`) restricts coverage. An unconditional term written as a literal also names its signature |
 
 ### Results of a search
 

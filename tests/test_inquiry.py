@@ -332,8 +332,16 @@ def test_ask_and_why_note_a_literal_the_program_derives_and_does_not_show(mode: 
     assert [each.message for each in warranted.lints] == [hidden]
 
 
-def test_ask_notes_nothing_of_a_literal_the_program_shows() -> None:
-    asked = ask(HIDING, All((Not(Literal("a")),)))
+@pytest.mark.parametrize(
+    ("program", "query"),
+    [
+        (HIDING, All((Not(Literal("a")),))),
+        (Program("a. #show b : a."), All((Literal("a"),))),
+        (Program("a. #show b."), All((Literal("a"),))),
+    ],
+)
+def test_ask_notes_nothing_of_a_literal_the_program_shows(program: Program, query: All) -> None:
+    asked = ask(program, query)
     assert isinstance(asked, Answered)
     assert asked.lints == ()
 

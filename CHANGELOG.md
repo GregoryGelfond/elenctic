@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Queries no longer report hidden literals when the program has only term forms of `#show`.
+  In that case `Shown.restricted` is false.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
