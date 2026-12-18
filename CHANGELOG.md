@@ -6,6 +6,9 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `ask` takes `--assuming` to answer a query under the same assumptions as `why`.
+
 ### Fixed
 - Queries no longer report hidden literals when the program has only term forms of `#show`.
   In that case `Shown.restricted` is false.

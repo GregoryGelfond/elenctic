@@ -108,7 +108,7 @@ and needs no other tag; theory atoms under clingo, and a clingcon theory objecti
 |---|---|
 | `--over all\|optimal` | all the answer sets (default), or only the optimal ones; refused (`FAULT`, 2) for a program with no objective, as an optimal claim is |
 | `--answer-set K\|all` | `why`: explain `QUERY` in the K-th answer set, counted from 1 among those `--over` reads, or in each with `all`, rather than warrant its answer; given no `QUERY`, the atoms the answer set shows |
-| `--assuming L,…` | `why`: literals assumed, `p` or `not p`, as `assuming { … }` writes them |
+| `--assuming L,…` | `ask` and `why` take the literals assumed, `p` or `not p`, as `assuming { … }` writes them |
 | `--max-depth N\|all`, `--spans`, `--shown-only` | `why`: as for `explain`, for each tree it draws |
 | `--mode default\|cautious\|brave` | `ask`, and `why` without `--answer-set`: how the query is answered ([Semantics](../explanation/semantics.md)); default, the Gelfond–Kahl three-valued semantics |
 | `--binding 'X = V, …'` | `why`: the binding of a query with variables whose answer is warranted, as `ask` writes it (`X = a, Y = 1`); a query with variables is warranted one binding at a time |
@@ -501,7 +501,7 @@ so `from elenctic import *` brings `All` and `Any`, the parts of a `Query`; `Any
 | The same, for the atoms it shows, or in every answer set? | `why(program, None, index=k)`, `why(program, atom_or_None, index=Index.EVERY)` | as above; with `Index.EVERY`, `Explanations` in place of one, or the `RuledOut` of a literal every answer set read fails |
 | Which are all the answer sets, of all or of the optima? | `Session.counterexamples(scenario, over=range)` | each `Counterexample`, and the `Truncation` that cut the search, if any; the `Refutation`; or `Ended` |
 | What warrants the answer a query comes to, or one binding's? | `why(program, query, values=…, mode=…, max_depth=…)` | a `Warrant`, the `Refutation`, `Ended`, or a `Fault` |
-| What does a query come to over a program's answer sets? | `ask(program, query, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
+| What does a query come to over a program's answer sets? | `ask(program, query, scenario=…, over=…)` | an `Answered`, the `Refutation`, `Ended`, or a `Fault` |
 | Which constraints leave a scenario no answer set? | `Session.blame(refutation, scenario, max_depth=…, expanded=…)` | a `Contradiction`, or the `Refutation` when no constraint is to blame |
 | Which constraints keep some literals, and the absence of others, from every answer set? | `Session.rule_out(literals, scenario, lacking=…, max_depth=…, expanded=…)` | `RuledOut`, `Ended`, or `None` when some answer set is so, or none would be without every constraint and choice bound |
 | How does the objective rank some literals, and the absence of others? | `Session.outrank(literals, scenario, lacking=…, against=…)` | `Outranked`, `Ended`, or `None` |

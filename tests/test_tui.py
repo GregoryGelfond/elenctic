@@ -1375,10 +1375,11 @@ def test_enter_on_an_optimal_answer_set_that_lacks_the_atom_asked_shows_it_outra
     assert any(OUTRANKED in line for line in seen)
 
 
-def test_enter_on_an_answer_set_a_warrant_names_asks_why_under_its_assumptions(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("command", ["why", "ask"])
+def test_enter_on_an_answer_set_keeps_the_assumptions(
+    monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
-    argv = ("why", str(EXAMPLES / "team.lp"), "team(ann)", "--assuming", "not team(dee)")
+    argv = (command, str(EXAMPLES / "team.lp"), "team(ann)", "--assuming", "not team(dee)")
     _, view, style = viewed(monkeypatch, *argv)
     seen: list[str] = []
 
@@ -1393,7 +1394,9 @@ def test_enter_on_an_answer_set_a_warrant_names_asks_why_under_its_assumptions(
 
     drive(view, style, act)
     assert seen[0] == "why: team(ann)"
-    assert not any("dee" in line for line in seen if "answer set" in line)
+    answer_sets = [line for line in seen if "answer set" in line]
+    assert answer_sets
+    assert all("team(dee)" not in line for line in answer_sets)
 
 
 @pytest.mark.parametrize(
