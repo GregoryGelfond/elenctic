@@ -705,7 +705,7 @@ def streamed(result: Answered, found: Answers, *, unknown: bool) -> list[Phrase]
 
 @dataclass(frozen=True, slots=True)
 class Question:
-    """The file a question was put to, and the options, as given, that read its program."""
+    """The file a question was put to, and its `--with`, `--root` and `--assuming` options."""
 
     source: str
     options: tuple[str, ...] = ()

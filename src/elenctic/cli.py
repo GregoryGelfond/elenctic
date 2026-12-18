@@ -1600,7 +1600,7 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
 
 
 def _question(arguments: argparse.Namespace) -> Question:
-    """Name the file and the options needed to explain an answer under the same assumptions."""
+    """Name the file and the `--with`, `--root` and `--assuming` options needed to ask it again."""
     libraries = [("--with", str(each)) for each in arguments.libraries]
     root = [] if arguments.root is None else [("--root", str(arguments.root))]
     assumed = [] if arguments.assuming is None else [("--assuming", arguments.assuming)]

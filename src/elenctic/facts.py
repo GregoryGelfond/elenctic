@@ -86,7 +86,7 @@ def _contrary(signature: Signature) -> Signature:
 
 
 def _signature(term: AST) -> Signature | None:
-    """Read the predicate a `#show` term names; `None` for a term that is not a literal."""
+    """Read the signature a `#show` term names; `None` for a term that is not a literal."""
     bare, flipped = _unnegated(term)
     named = _unnegated_signature(bare)
     return _contrary(named) if named and flipped else named

@@ -15,14 +15,14 @@ def shown(text: str) -> Shown:
     return shown_by(statements)
 
 
-def test_each_minus_before_a_shown_predicate_flips_its_sign() -> None:
+def test_each_minus_before_a_shown_signature_flips_its_sign() -> None:
     assert shown("#show a.").signatures == {Signature("a", 0)}
     assert shown("#show -a.").signatures == {Signature("a", 0, positive=False)}
     assert shown("#show - -a.").signatures == {Signature("a", 0)}
     assert shown("#show -(-(-a(1,2))).").signatures == {Signature("a", 2, positive=False)}
 
 
-def test_a_shown_number_leaves_all_predicates_visible() -> None:
+def test_a_shown_number_leaves_every_signature_covered() -> None:
     assert shown("#show -1.") == Shown()
 
 
