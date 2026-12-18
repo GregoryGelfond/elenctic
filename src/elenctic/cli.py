@@ -359,6 +359,12 @@ def _asking(command: argparse.ArgumentParser, written: str) -> None:
         default=Range.ALL,
         help="all the answer sets, or only the optimal ones (default: all)",
     )
+    command.add_argument(
+        "--assuming",
+        type=_literal,
+        metavar="L,...",
+        help="literals assumed, `p` or `not p`, as `assuming { ... }` writes them",
+    )
     _limited(command)
 
 
@@ -441,12 +447,6 @@ def _parser() -> _Parser:
         metavar="'X = V,...'",
         help="the binding of a query with variables whose answer is warranted, as `ask` writes "
         "it: `X = a, Y = 1`",
-    )
-    why.add_argument(
-        "--assuming",
-        type=_literal,
-        metavar="L,...",
-        help="literals assumed, `p` or `not p`, as `assuming { ... }` writes them",
     )
     _depth(why)
     ask = commands.add_parser(
@@ -1202,6 +1202,11 @@ def _unused(arguments: argparse.Namespace) -> Diagnostic | None:
     )
 
 
+def _scenario(assumed: str | None) -> Parsed[Scenario]:
+    """Read the assumptions shared by `ask` and `why`."""
+    return frozenset() if assumed is None else read_scenario(assumed, "--assuming")
+
+
 def _why(arguments: argparse.Namespace, presentation: Presentation, home: Path | None) -> WhyExit:
     """Warrant a query's answer, or explain an atom in the answer set asked for.
 
@@ -1210,10 +1215,7 @@ def _why(arguments: argparse.Namespace, presentation: Presentation, home: Path |
     inquired = _inquired(arguments, home)
     if isinstance(inquired, list):
         return _refused_all("why", inquired, arguments, presentation, WhyExit.FAULT)
-    assumed = arguments.assuming
-    scenario: Parsed[Scenario] = (
-        frozenset() if assumed is None else read_scenario(assumed, "--assuming")
-    )
+    scenario = _scenario(arguments.assuming)
     if isinstance(scenario, Diagnostic):
         return _refuse("why", scenario, arguments, presentation, outcome=WhyExit.FAULT)
     unused = _unused(arguments)
@@ -1553,6 +1555,9 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
     if isinstance(inquired, list):
         return _refused_all("ask", inquired, arguments, presentation, AskExit.FAULT)
     program, root = inquired
+    scenario = _scenario(arguments.assuming)
+    if isinstance(scenario, Diagnostic):
+        return _refuse("ask", scenario, arguments, presentation, outcome=AskExit.FAULT)
     query = _asked_query(arguments)
     if isinstance(query, Diagnostic):
         return _refuse("ask", query, arguments, presentation, outcome=AskExit.FAULT)
@@ -1562,6 +1567,7 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
             ask(
                 program,
                 query,
+                scenario=scenario,
                 mode=arguments.mode,
                 over=arguments.over,
                 limits=limits,
@@ -1578,7 +1584,7 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
         return outcome
     if arguments.view is View.TUI and not isinstance(result, Fault | Internal):
         explaining = _Explaining(
-            program, root, frozenset(), arguments.over, (limits, interrupt), arguments.allow_python
+            program, root, scenario, arguments.over, (limits, interrupt), arguments.allow_python
         )
         _answer_view(arguments, presentation, query, result, explaining)
         return outcome
@@ -1594,10 +1600,12 @@ def _ask(arguments: argparse.Namespace, presentation: Presentation, home: Path |
 
 
 def _question(arguments: argparse.Namespace) -> Question:
-    """Name the file a question was put to, and the options, as given, that read its program."""
+    """Name the file and the `--with`, `--root` and `--assuming` options needed to ask it again."""
     libraries = [("--with", str(each)) for each in arguments.libraries]
     root = [] if arguments.root is None else [("--root", str(arguments.root))]
-    return Question(str(arguments.path), tuple(word for pair in libraries + root for word in pair))
+    assumed = [] if arguments.assuming is None else [("--assuming", arguments.assuming)]
+    options = tuple(word for pair in libraries + root + assumed for word in pair)
+    return Question(str(arguments.path), options)
 
 
 def _version(presentation: Presentation) -> VersionExit:
@@ -1674,8 +1682,9 @@ def _refusal(arguments: argparse.Namespace, named: str, *, terminal: bool) -> Fa
     if named == View.MERMAID and arguments.command in {"test", "ask"}:
         message = f"`--format mermaid` draws explanations, and `{arguments.command}` gives none"
         return Fault(Locus.REQUEST, (failure(None, message, help=(_DRAWN,)),))
-    if named == View.MERMAID and arguments.shown_only:
-        message = "`--shown-only` has no effect with `--format mermaid`, which draws every atom"
+    if named in {View.MERMAID, View.JSON} and getattr(arguments, "shown_only", False):
+        verb = "draws" if named == View.MERMAID else "includes"
+        message = f"`--shown-only` has no effect with `--format {named}`, which {verb} every atom"
         return Fault(Locus.REQUEST, (failure(None, message, help=(_SHOWN,)),))
     return _tui_refusal(terminal=terminal) if named == View.TUI else None
 
@@ -1685,7 +1694,7 @@ _DRAWN: Final = "use `explain` or `why`, or write `--format text`"
 
 
 _SHOWN: Final = "drop `--shown-only`, or write `--format text` or `--format tui`"
-"""The help of a refusal to draw only the shown atoms in a chart."""
+"""The help when a view includes every atom."""
 
 
 def _conflicting(arguments: argparse.Namespace) -> Diagnostic | None:

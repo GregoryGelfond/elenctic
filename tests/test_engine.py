@@ -566,15 +566,27 @@ def test_a_run_is_refuted_only_when_it_exhausted_the_space_and_found_nothing() -
     assert not Run((), cut, frozenset()).refuted
 
 
-def test_a_show_of_a_term_restricts_what_is_shown_to_the_signature_it_names() -> None:
-    grounded = ground(Program("p. q. #show q.\n"))
+@pytest.mark.parametrize("term", ["q", "q : p", "1", "f(q)", "-q"])
+def test_a_term_show_leaves_every_signature_covered(term: str) -> None:
+    program = Program(f"p. q. #show {term}.\n")
+    found = solve(program)
+    assert isinstance(found, Consistent)
+    assert P in found.evidence.first.shown
+    grounded = ground(program)
     assert not isinstance(grounded, Fault)
-    covers = grounded.facts.shown.covers
-    assert covers(Signature("q", 0))
-    assert not covers(Signature("p", 0))
-    conditional = ground(Program("p. q. #show q : p.\n"))
-    assert not isinstance(conditional, Fault)
-    assert not conditional.facts.shown.covers(Signature("q", 0))
+    assert grounded.facts.shown.covers(Signature("p", 0))
+
+
+@pytest.mark.parametrize(
+    ("directives", "covered"),
+    [("#show q. #show p/0.", True), ("#show p/0. #show q : p.", False)],
+)
+def test_only_an_unconditional_term_adds_to_the_signatures_shown(
+    directives: str, *, covered: bool
+) -> None:
+    grounded = ground(Program(f"p. q. {directives}\n"))
+    assert not isinstance(grounded, Fault)
+    assert grounded.facts.shown.covers(Signature("q", 0)) is covered
 
 
 def test_shown_selections_combine_into_one_that_is_wild_if_any_is() -> None:

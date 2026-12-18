@@ -16,11 +16,12 @@ from elenctic.spans import Span
 
 @dataclass(frozen=True, slots=True)
 class Shown:
-    """The predicates `#show` selects; with no `#show` statement every atom is shown.
+    """The signatures covered when checking a query for hidden literals.
 
-    A `#show` of a bare variable is `wild`: the grounder decides what appears, so no signature
-    is named. A `#show` with a body shows its term only when the body holds, so it does not
-    name a signature either. `covers` follows the named signatures only.
+    Only a signature `#show` statement (including `#show.`) restricts coverage. Without one,
+    every signature is covered. Otherwise the check counts signatures named explicitly
+    or by an unconditional term written as a literal. A conditional term names none.
+    A bare variable is `wild` because the grounder decides which terms appear.
     """
 
     signatures: frozenset[Signature] = frozenset()
@@ -85,7 +86,7 @@ def _contrary(signature: Signature) -> Signature:
 
 
 def _signature(term: AST) -> Signature | None:
-    """Read the predicate a `#show` term names; `None` for a term that is not a literal."""
+    """Read the signature a `#show` term names; `None` for a term that is not a literal."""
     bare, flipped = _unnegated(term)
     named = _unnegated_signature(bare)
     return _contrary(named) if named and flipped else named
@@ -109,7 +110,6 @@ def _shown(statement: AST) -> Shown:
             selected = named if named is not None and not conditional and not wild else None
             return Shown(
                 frozenset({selected} if selected is not None else ()),
-                restricted=True,
                 wild=wild,
             )
         case _:

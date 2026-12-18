@@ -4,6 +4,19 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `ask` takes `--assuming` to answer a query under the same assumptions as `why`.
+
+### Changed
+- `explain` and `why` now refuse `--shown-only` with `--format json` or `--json`.
+
+### Fixed
+- Queries no longer report hidden literals when the program has only term forms of `#show`.
+  In that case `Shown.restricted` is false.
+- Explanations of `#sum` and `#sum+` no longer fail when the sum exceeds the signed 32-bit range.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added

@@ -380,19 +380,32 @@ def test_a_with_file_is_read_before_the_case_as_clingo_reads_the_files_it_is_giv
     assert f"note: constant also defined here\n --> {library}:1:1\n" in err
 
 
+@pytest.mark.parametrize(("source", "atom"), [("{ a }. b. #show a/0.", "b"), ("a. #show.", "a")])
 @pytest.mark.parametrize("command", ["ask", "why"])
 def test_a_question_reading_a_literal_show_hides_notes_it_on_stderr_and_in_its_json(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, source: str, atom: str
 ) -> None:
-    path = write(tmp_path, "p.lp", "{ a }. b.\n#show a/0.\n")
-    hidden = "reads `b/0`, which the program can derive and does not `#show`"
-    code, out, err = run_both(capsys, "--color", "never", command, path, "b")
+    path = write(tmp_path, "p.lp", source)
+    hidden = f"reads `{atom}/0`, which the program can derive and does not `#show`"
+    code, out, err = run_both(capsys, "--color", "never", command, path, atom)
     assert code == 0
     assert err == f"note: {hidden}\n"
     assert "= answer: yes" in out
-    code, out, err = run_both(capsys, command, path, "b", "--json")
+    code, out, err = run_both(capsys, command, path, atom, "--json")
     (lint,) = json.loads(out)[command]["lints"]
     assert (code, lint["severity"], lint["message"]) == (0, "note", hidden)
+
+
+@pytest.mark.parametrize("term", ["b : a", "b"])
+def test_ask_gives_no_note_for_a_term_show(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], term: str
+) -> None:
+    path = write(tmp_path, "p.lp", f"a. #show {term}.\n")
+    code, out, err = run_both(capsys, "ask", path, "a")
+    assert (code, err) == (0, "")
+    assert "= answer: yes" in out
+    code, out, err = run_both(capsys, "ask", path, "a", "--json")
+    assert (code, err, json.loads(out)["ask"]["lints"]) == (0, "", [])
 
 
 @pytest.mark.parametrize(
@@ -1819,6 +1832,79 @@ def test_a_claim_and_a_query_are_echoed_with_their_parts_as_written(
     assert out.startswith("ask: { q, not r, p(1) }\n")
 
 
+WHY_NOT = Path(__file__).parent.parent / "docs" / "examples" / "why-not.lp"
+
+
+@pytest.mark.parametrize("command", ["ask", "why"])
+def test_assuming_takes_no_abbreviation_before_an_equals_sign(
+    capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    with pytest.raises(SystemExit) as refused:
+        run(capsys, command, WHY_NOT, "p", "--assum=p")
+    assert refused.value.code == 2
+    assert "unrecognized arguments: --assum=p" in capsys.readouterr().err
+
+
+def test_ask_numbers_the_answer_sets_of_the_scenario(capsys: pytest.CaptureFixture[str]) -> None:
+    args = ("ask", WHY_NOT, "p", "--assuming", "p, r")
+    code, text = run(capsys, *args)
+    assert code == 0
+    assert "= answer: yes" in text
+    assert "true in answer set 1: { p, r }" in text
+    assert "--assuming 'p, r'" in text
+    code, out = run(capsys, *args, "--format", "json")
+    answer = json.loads(out)["ask"]
+    assert (code, answer["answer"]) == (0, "yes")
+    (taken,) = answer["taken"]
+    assert taken["answer_set"]["atoms"] == ["p", "r"]
+
+
+def test_ask_reports_the_core_of_inconsistent_assumptions(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out = run(capsys, "ask", WHY_NOT, "p", "--assuming", "p, q, r", "--json")
+    assert code == AskExit.FAULT
+    refutation = json.loads(out)["ask"]
+    assert refutation["kind"] == "these"
+    assert [item["literal"] for item in refutation["core"]] == ["p", "q"]
+
+
+@pytest.mark.parametrize("command", ["ask", "why"])
+def test_a_nonground_assumption_is_placed_at_its_option(
+    capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    args = (command, WHY_NOT, "p", "--assuming", "p(X)")
+    code, _, err = run_both(capsys, *args)
+    assert code == 2
+    assert err.startswith("error: assumption is not ground\n --> --assuming:1:1\n")
+    code, out = run(capsys, *args, "--json")
+    (diagnostic,) = json.loads(out)[command]["diagnostics"]
+    assert (code, diagnostic["span"]["source"]) == (2, "--assuming")
+    assert diagnostic["message"] == "assumption is not ground"
+
+
+def test_ask_shows_unknown_bindings_under_assumptions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "p.lp", "{ p(1); p(2) }.\n")
+    code, out = run(capsys, "ask", path, "p(X)", "--assuming", "p(1)", "--unknown")
+    assert code == 0
+    assert "= yes: X = 1" in out
+    assert "= unknown: X = 2" in out
+
+
+def test_ask_takes_the_optima_under_the_assumptions(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, "opt.lp", "{ p; q }. #minimize { 1 : p; 2 : q }.\n")
+    code, out = run(
+        capsys, "ask", path, "p", "--assuming", "p", "--over", "optimal", "--mode", "cautious"
+    )
+    assert code == 0
+    assert "= answer: yes" in out
+    assert "optimal answer set 1" in out
+
+
 def test_ask_without_answer_sets_shows_the_refutation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2271,6 +2357,29 @@ def test_an_ascii_stdout_keeps_the_verdict_and_escapes_what_it_cannot_encode(
     assert "\\u2014" in written.getvalue().decode("ascii")
 
 
+@pytest.mark.parametrize(
+    ("body", "guard"),
+    [
+        ("0 <= #sum {2147483647; 1}", ">= 0"),
+        ("V = #sum {2147483647,a; 2147483647,b; 2,c} >= 1", ">= 1, assigns V = 0"),
+    ],
+)
+def test_why_explains_a_sum_above_the_integer_range(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], body: str, guard: str
+) -> None:
+    path = write(tmp_path, "sum.lp", f"p :- {body}.\n")
+    args = ("why", path, "p", "--answer-set", "1")
+    code, text = run(capsys, *args)
+    assert code == 0
+    assert f"is 2147483647, needs {guard}" in text
+    code, out = run(capsys, *args, "--json")
+    assert code == 0
+    root, total = json.loads(out)["why"]["nodes"]
+    assert root["children"] == [total["handle"]]
+    reason = total["reason"]
+    assert (reason["kind"], reason["value"], reason["guard"]) == ("aggregate", 2**31 - 1, guard)
+
+
 def test_why_claims_no_least_depth_for_an_explanation_with_a_step_it_could_not_explain(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2404,6 +2513,8 @@ def test_why_help_names_both_forms_and_the_modes_ask_names(
     why_help, ask_help = helps
     mode = ask_help[ask_help.index("default: the") :].split("--unknown")[0].strip()
     assert mode in why_help
+    for help_text in helps:
+        assert "--assuming L,... literals assumed" in help_text
     assert "--binding 'X = V,...'" in why_help
     assert "rather than warrant its answer; --mode and --binding are refused with it" in why_help
 

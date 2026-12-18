@@ -1,6 +1,5 @@
 """`--shown-only`: an explanation's tree drawn with only the atoms its answer set shows."""
 
-import json
 import threading
 from dataclasses import replace
 from pathlib import Path
@@ -177,13 +176,6 @@ def test_why_shown_only_draws_the_shown_atoms(
     assert "└── a " in shown
 
 
-def test_why_shown_only_leaves_the_json_as_it_is(
-    chain: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    asked = ("why", str(chain), "d", "--answer-set", "1", "--format", "json")
-    assert json.loads(_text(capsys, *asked)) == json.loads(_text(capsys, *asked, "--shown-only"))
-
-
 def test_explain_shown_only_draws_the_shown_atoms_of_the_evidence(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -206,15 +198,28 @@ def test_explain_shown_only_draws_the_shown_atoms_of_the_evidence(
     [("explain",), ("why", "d", "--answer-set", "1"), ("why", "d")],
     ids=["explain", "why-answer-set", "why-warrant"],
 )
-def test_shown_only_is_refused_with_a_chart(
-    chain: Path, capsys: pytest.CaptureFixture[str], argv: tuple[str, ...]
+@pytest.mark.parametrize(
+    ("options", "reason"),
+    [
+        (("--format", "mermaid"), "`--format mermaid`, which draws every atom"),
+        (("--format", "json"), "`--format json`, which includes every atom"),
+        (("--json",), "`--format json`, which includes every atom"),
+    ],
+    ids=["mermaid", "json", "alias"],
+)
+def test_views_that_include_every_atom_refuse_shown_only(
+    chain: Path,
+    capsys: pytest.CaptureFixture[str],
+    argv: tuple[str, ...],
+    options: tuple[str, ...],
+    reason: str,
 ) -> None:
     command, *rest = argv
-    assert main([command, str(chain), *rest, "--format", "mermaid", "--shown-only"]) == 2
+    assert main(["--color", "never", command, str(chain), *rest, *options, "--shown-only"]) == 2
     seen = capsys.readouterr()
     assert seen.out == ""
-    assert "`--shown-only` has no effect with `--format mermaid`" in seen.err
-    assert "`--format text` or `--format tui`" in seen.err
+    assert f"error: `--shown-only` has no effect with {reason}" in seen.err
+    assert "drop `--shown-only`, or write `--format text` or `--format tui`" in seen.err
 
 
 ORDERS = "docs/examples/orders.lp"

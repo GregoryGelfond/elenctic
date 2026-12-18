@@ -7,7 +7,7 @@ from typing import override
 import pytest
 
 from elenctic.determination import NoAssumptions, Range, These, Truncation
-from elenctic.explanation import Contradiction, Explanation, Outranked
+from elenctic.explanation import Aggregate, Contradiction, Explanation, Outranked
 from elenctic.inquiry import AskExit, WhyExit, ask, why
 from elenctic.literals import Assumption, Function, Literal, Number, Symbol
 from elenctic.patterns import Pattern
@@ -27,6 +27,150 @@ def test_why_explains_an_atom_in_the_first_answer_set() -> None:
     assert explained.counterexample.index == 1
     assert explained.roots
     assert WhyExit.of(explained) is WhyExit.EXPLAINED
+
+
+@pytest.mark.parametrize(
+    ("body", "value"),
+    [
+        ("0 <= #sum {2147483647; 1}", 2**31 - 1),
+        ("0 <= #sum+ {2147483647; 1; -5}", 2**31 - 1),
+        ("#sum {-2147483647; -2} < 0", -(2**31)),
+        ("#sum {2147483647; 1} = 2147483647", 2**31 - 1),
+        ("#sum {2147483647; 2; -3} = 2147483646", 2**31 - 2),
+        ("#sum {2147483647; 1} > (-2147483647-1)", 2**31 - 1),
+        ("#sum {2147483647; 1} < a", 2**31 - 1),
+        ("#sum {1} < a", 1),
+        ("#inf < #sum {1} < #sup", 1),
+        ("V = #sum {2147483647; 1}", -(2**31)),
+        ("#sum {2147483647,a; 2147483647,b; 2,c} = V", 0),
+        ("V = #sum {2147483647; 1}, V < 0", -(2**31)),
+        ("V = #sum {2147483647; 1}, V = Y", -(2**31)),
+        ("V = #sum {2147483647,a; 2147483647,b; 2,c}, V = #count {1:a}", 0),
+        ("V = Y, Y = #count {1:a}, V = #sum {2147483647,a; 2147483647,b; 2,c}", 0),
+        ("V = #sum+ {2147483647; 2}", -(2**31) + 1),
+        ("V = #sum {-2147483647; -2}", 2**31 - 1),
+        ("V = 2147483647, V = #sum {2147483647; 1}", 2**31 - 1),
+    ],
+)
+def test_why_gives_the_sum_that_satisfies_the_guard(body: str, value: int) -> None:
+    explained = why(Program(f"p :- {body}."), Literal("p"), index=1)
+    assert isinstance(explained, Explanation)
+    assert Literal("p") in explained.counterexample.answer_set.atoms
+    (node,) = [n for n in explained.nodes if "#sum" in n.atom]
+    assert node.holds
+    assert isinstance(node.reason, Aggregate)
+    assert node.reason.value == value
+
+
+@pytest.mark.parametrize(
+    "guard",
+    [
+        "0 = {}",
+        "{} = 0",
+        "V = 0, V = {}",
+        "d(V), {} = V",
+        "V = {}, V = Y, d(Y)",
+        "V = {}, 0 <= V <= 1",
+        "V = #count {{1:a}}, V = {}",
+        "V = {}, d(V), Z > 0, Z = #count {{1:c}}",
+    ],
+)
+def test_a_sum_compared_with_its_wrapped_value_blocks_the_rule(guard: str) -> None:
+    total = "#sum {2147483647,a:not b; 2147483647,b:not b; 2,c:not b}"
+    program = Program(f"c. d(0). b :- not c. p :- {guard.format(total)}.")
+    explained = why(program, Literal("p"), index=1)
+    assert isinstance(explained, Explanation)
+    assert Literal("p") not in explained.counterexample.answer_set.atoms
+    (block,) = [n for n in explained.nodes if "#sum" in n.atom]
+    assert not block.holds
+    assert isinstance(block.reason, Aggregate)
+    assert block.reason.value == 2**31 - 1
+
+
+@pytest.mark.parametrize("guard", ["not V =", "V !="])
+def test_a_sum_does_not_bind_a_variable_in_a_negation_or_an_inequality(guard: str) -> None:
+    total = "#sum {2147483647,a; 2147483647,b; 2,c}"
+    program = Program(f"p :- {guard} {total}, V = #count {{1:a}}.")
+    explained = why(program, Literal("p"), index=1)
+    assert isinstance(explained, Explanation)
+    (node,) = [n for n in explained.nodes if "#sum" in n.atom]
+    assert isinstance(node.reason, Aggregate)
+    assert node.reason.value == 2**31 - 1
+
+
+@pytest.mark.parametrize(
+    ("body", "expected", "guard"),
+    [
+        ("V = {} >= 1", 2**31 - 1, ">= 1, assigns V = 0"),
+        ("1 <= {} = X", 2**31 - 1, ">= 1, assigns X = 0"),
+        ("V = {} = 2147483647", 2**31 - 1, "= 2147483647, assigns V = 0"),
+        ("2147483647 = {} = V", 2**31 - 1, "= 2147483647, assigns V = 0"),
+        ("V = {} = W", 0, "= 0, = 0"),
+        ("V = {} < a", 2**31 - 1, "< a, assigns V = 0"),
+        ("V = {} <= 2147483647, V = 2147483647", 2**31 - 1, "= 2147483647, <= 2147483647"),
+        ("1 <= {} <= 2147483647", 2**31 - 1, ">= 1, <= 2147483647"),
+        ("V = #sum {{-2147483647; -2}} < 0", -(2**31), "< 0, assigns V = 2147483647"),
+        ("V = #sum {{9; 1}} > 1", 10, "= 10, > 1"),
+        ("V = #sum {{2147483647}} >= 1", 2**31 - 1, "= 2147483647, >= 1"),
+        ("V = #sum {{-2147483647; -1}} < 0", -(2**31), "= -2147483648, < 0"),
+    ],
+)
+def test_a_sum_with_two_guards_distinguishes_the_comparison_from_the_assignment(
+    body: str, expected: int, guard: str
+) -> None:
+    total = "#sum {2147483647,a; 2147483647,b; 2,c}"
+    program = Program(f"p :- {body.format(total)}.")
+    explained = why(program, Literal("p"), index=1)
+    assert isinstance(explained, Explanation)
+    root, node = explained.nodes
+    assert root.holds
+    assert node.holds
+    assert isinstance(node.reason, Aggregate)
+    assert (node.reason.value, node.reason.guard) == (expected, guard)
+
+
+def test_a_failed_sum_assignment_reports_the_value_it_would_bind() -> None:
+    program = Program("c. b :- not c. p(V) :- V = #sum {2147483647; 1:not b}.")
+    explained = why(program, Literal.parse("p(2147483647)"), index=1)
+    assert isinstance(explained, Explanation)
+    (block,) = [n for n in explained.nodes if isinstance(n.reason, Aggregate)]
+    assert not block.holds
+    assert isinstance(block.reason, Aggregate)
+    assert block.reason.value == -(2**31)
+
+
+def test_why_reports_the_guard_that_compares_a_sum_its_other_guard_assigned() -> None:
+    program = Program("c. b :- not c. p(V) :- V = #sum {2147483647:not b; 1:not b} = V.")
+    explained = why(program, Literal.parse("p(0)"), index=1)
+    assert isinstance(explained, Explanation)
+    (block,) = [n for n in explained.nodes if isinstance(n.reason, Aggregate)]
+    assert not block.holds
+    assert isinstance(block.reason, Aggregate)
+    assert (block.reason.value, block.reason.guard) == (
+        2**31 - 1,
+        "= 0, assigns V = -2147483648",
+    )
+
+
+def test_why_binds_two_variables_of_a_sum_outside_the_integer_range() -> None:
+    atom = Literal.parse("p(-2147483648,-2147483648)")
+    explained = why(Program("p(V,W) :- V = #sum {2147483647; 1} = W."), atom, index=1)
+    assert isinstance(explained, Explanation)
+    (node,) = [n for n in explained.nodes if isinstance(n.reason, Aggregate)]
+    assert node.holds
+    assert isinstance(node.reason, Aggregate)
+    assert (node.reason.value, node.reason.guard) == (-(2**31), "= -2147483648, = -2147483648")
+
+
+def test_a_negated_equality_does_not_assign_the_sum() -> None:
+    program = Program("p :- not #sum {2147483647; 1} = (-2147483647-1).")
+    explained = why(program, Literal("p"), index=1)
+    assert isinstance(explained, Explanation)
+    root, total = explained.nodes
+    assert root.holds
+    assert not total.holds
+    assert isinstance(total.reason, Aggregate)
+    assert total.reason.value == 2**31 - 1
 
 
 def test_why_explains_the_answer_set_asked_for_by_its_index() -> None:
@@ -332,8 +476,16 @@ def test_ask_and_why_note_a_literal_the_program_derives_and_does_not_show(mode: 
     assert [each.message for each in warranted.lints] == [hidden]
 
 
-def test_ask_notes_nothing_of_a_literal_the_program_shows() -> None:
-    asked = ask(HIDING, All((Not(Literal("a")),)))
+@pytest.mark.parametrize(
+    ("program", "query"),
+    [
+        (HIDING, All((Not(Literal("a")),))),
+        (Program("a. #show b : a."), All((Literal("a"),))),
+        (Program("a. #show b."), All((Literal("a"),))),
+    ],
+)
+def test_ask_notes_nothing_of_a_literal_the_program_shows(program: Program, query: All) -> None:
+    asked = ask(program, query)
     assert isinstance(asked, Answered)
     assert asked.lints == ()
 
